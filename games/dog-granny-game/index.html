@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тайная миссия спаниеля</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0;
+      background: #e8d8c0;
+      font-family: Georgia, serif;
+      text-align: center;
+      color: #59402e;
+    }
+    h1 { margin: 14px 0 4px; font-size: 26px; }
+    p { margin: 4px 10px 10px; font-size: 16px; }
+    canvas {
+      display: block;
+      width: min(1060px, 98vw);
+      margin: auto;
+      border: 5px solid #8a6040;
+      border-radius: 12px;
+      background: #f5dfbd;
+      box-shadow: 0 6px 18px rgba(89, 64, 46, 0.25);
+    }
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 54px);
+      grid-template-rows: repeat(2, 46px);
+      gap: 6px;
+    }
+    .dpad button {
+      padding: 0;
+      border-radius: 12px;
+      background: #7a5438;
+      font-size: 20px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button {
+      padding: 12px 20px;
+      border: 0;
+      border-radius: 20px;
+      background: #986642;
+      color: white;
+      font-size: 16px;
+      font-family: Georgia, serif;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:active {
+      background: #5c3c24;
+      transform: scale(0.95);
+    }
+    .touch-btn {
+      background: #b5825d;
+      padding: 14px 24px;
+      font-weight: bold;
+    }
+    .sound-btn {
+      background: #5b7c8d;
+    }
+  </style>
+</head>
+<body>
+  <h1>🐾 Тайная миссия спаниеля</h1>
+  <p>Проберись мимо бабушки, пережди на ковре, остерегайся робота-пылесоса и доберись до пирожков! Постарайся собрать косточки.</p>
+  <canvas id="game" width="1060" height="560"></canvas>
+  <p id="message">Тише! Бабушка дремлет. Стрелки — движение, Пробел — спрятаться. На своём коврике спаниель отдыхает 5 секунд.</p>
+  
+  <div class="controls">
+    <div class="dpad" title="Движение по комнате">
+      <div></div>
+      <button id="btnUp" title="Вглубь комнаты (за мебель)">↑</button>
+      <div></div>
+      <button id="btnLeft" title="Влево (к коврику)">←</button>
+      <button id="btnDown" title="Ближе (на открытый пол)">↓</button>
+      <button id="btnRight" title="Вправо (к пирожкам)">→</button>
+    </div>
+
+    <button class="touch-btn" id="btnHide">🤫 Замереть (Пробел)</button>
+    <button class="sound-btn" id="btnSound" onclick="toggleSound()">🔊 Звук: ВКЛ</button>
+    <button id="startButton" onclick="startGame()">Начать игру</button>
+  </div>
+
+  <script>
+    const c = document.getElementById("game");
+    const ctx = c.getContext("2d");
+    const msg = document.getElementById("message");
+    const btnSound = document.getElementById("btnSound");
+
+    // ================= ЗВУКОВОЙ ДВИЖОК (Web Audio API) =================
+    let audioCtx = null;
+    let soundEnabled = true;
+    let lastSnoreTime = 0;
+    let lastStepTime = 0;
+    let lastKnitTime = 0;
+    let lastAlertBeep = 0;
+    let lastDogSoundTime = 0;
+
+    function initAudio() {
+      if (!soundEnabled) return;
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      btnSound.textContent = soundEnabled ? "🔊 Звук: ВКЛ" : "🔇 Звук: ВЫКЛ";
+      if (soundEnabled) {
+        initAudio();
+        playDogBark(1);
+      }
+    }
+
+    // ЗВУКИ СПАНИЕЛЯ:
+    // 1. Звонкий лай / «Тяв-тяв!»
+    function playDogBark(count = 1) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      for (let i = 0; i < count; i++) {
+        const start = now + i * 0.17;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(380, start);
+        osc.frequency.exponentialRampToValueAtTime(720, start + 0.045);
+        osc.frequency.exponentialRampToValueAtTime(250, start + 0.13);
+
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(900, start);
+        filter.Q.setValueAtTime(1.4, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.16, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(start);
+        osc.stop(start + 0.15);
+      }
+    }
+
+    // 2. Тихое принюхивание и сопение спаниеля, когда он чует пирожки
+    function playDogSniff() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      [0, 0.11].forEach((offset) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(310, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(540, now + offset + 0.06);
+
+        gain.gain.setValueAtTime(0.065, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.075);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.08);
+      });
+    }
+
+    // 3. Тихий нетерпеливый вздох / поскуливание спаниеля (когда замер или поймали)
+    function playDogWhine(short = false) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const dur = short ? 0.22 : 0.48;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.linearRampToValueAtTime(750, now + dur * 0.25);
+      osc.frequency.exponentialRampToValueAtTime(370, now + dur);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(short ? 0.07 : 0.13, now + dur * 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    // 4. Цоканье коготков спаниеля по деревянному полу
+    function playStep(fast) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(fast ? 360 : 250, now);
+      osc.frequency.exponentialRampToValueAtTime(90, now + 0.04);
+      gain.gain.setValueAtTime(fast ? 0.085 : 0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    }
+
+    // ЗВУКИ БАБУШКИ:
+    function playSnore() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const filter = audioCtx.createBiquadFilter();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(95, now);
+      osc.frequency.linearRampToValueAtTime(68, now + 0.55);
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(220, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.018, now + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.62);
+    }
+
+    function playKnitClick() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(1400 + Math.random() * 300, now);
+      osc.frequency.exponentialRampToValueAtTime(400, now + 0.035);
+      gain.gain.setValueAtTime(0.025, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    }
+
+    function playWakeUp() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    }
+
+    function playAlertTick(pitchBoost) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(480 + pitchBoost * 2.5, now);
+      gain.gain.setValueAtTime(0.035, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    }
+
+    function playWinFanfare() {
+      if (!soundEnabled || !audioCtx) return;
+      playDogBark(2);
+      const now = audioCtx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const start = now + 0.36 + i * 0.11;
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.09, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.36);
+      });
+    }
+
+    // ================= ИГРОВАЯ ЛОГИКА =================
+    let dog, grandma, time, over, win, jump, suspicion, returningToMat, wasHiding, gameStarted;
+    let robotVacuum, rugPauseUntil, wasOnStartMat, frozenByGrandma, scaredByRobot, returningToRug;
+    let boneEaten, score, bestScore, bestTime;
+    let keys = {};
+
+    try {
+      bestScore = Number(localStorage.getItem("spanielBestScore") || 0);
+      bestTime = Number(localStorage.getItem("spanielBestTime") || 0);
+    } catch (e) {
+      bestScore = 0;
+      bestTime = 0;
+    }
+
+    function formatGameTime(frames) {
+      const totalSeconds = Math.floor(frames / 60);
+      const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+      const seconds = String(totalSeconds % 60).padStart(2, "0");
+      return `${minutes}:${seconds}`;
+    }
+
+    function restart() {
+      gameStarted = false;
+      document.getElementById("startButton").textContent = "Начать игру";
+      dog = { x: 88, y: 472, hiding: false, running: false, dir: 1, moving: false };
+      grandma = {
+        state: "sleep",
+        timer: 0,
+        nextSwitch: 250 + Math.random() * 70
+      };
+      time = 0;
+      over = false;
+      win = false;
+      jump = 0;
+      suspicion = 0;
+      returningToMat = false;
+      returningToRug = false;
+      wasHiding = false;
+      robotVacuum = { x: 679, y: 492, angle: 0 };
+      rugPauseUntil = 0;
+      // Стартуем уже "на коврике", чтобы не срабатывать стартовой паузе в 5 секунд.
+      wasOnStartMat = true;
+      frozenByGrandma = false;
+      scaredByRobot = false;
+      boneEaten = [false, false];
+      score = 0;
+      msg.textContent = "Тише! Бабушка дремлет. Доберись до ароматных пирожков на столе!";
+    }
+    function startGame() {
+      restart();
+      gameStarted = true;
+      document.getElementById("startButton").textContent = "Начать заново ↻";
+    }
+
+    // При первом открытии игры запускаем её автоматически.
+    // При следующих посещениях игрок начинает игру кнопкой.
+    let firstLaunch = false;
+    try {
+      firstLaunch = localStorage.getItem("spanielGameOpened") !== "yes";
+      localStorage.setItem("spanielGameOpened", "yes");
+    } catch (e) {
+      firstLaunch = true;
+    }
+    restart();
+    if (firstLaunch) startGame();
+
+    window.addEventListener("keydown", e => {
+      initAudio();
+      keys[e.key.toLowerCase()] = true;
+      if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener("keyup", e => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    function bindButton(id, keyName) {
+      const btn = document.getElementById(id);
+      const start = (e) => {
+        e.preventDefault();
+        initAudio();
+        keys[keyName] = true;
+      };
+      const end = (e) => {
+        e.preventDefault();
+        keys[keyName] = false;
+      };
+      btn.addEventListener("mousedown", start);
+      btn.addEventListener("mouseup", end);
+      btn.addEventListener("mouseleave", end);
+      btn.addEventListener("touchstart", start);
+      btn.addEventListener("touchend", end);
+    }
+    bindButton("btnLeft", "arrowleft");
+    bindButton("btnRight", "arrowright");
+    bindButton("btnUp", "arrowup");
+    bindButton("btnDown", "arrowdown");
+    bindButton("btnHide", " ");
+
+    function rect(x, y, w, h, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
+
+    function circle(x, y, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Тёмно-коричневый коврик с узором и отпечатком лапки (без надписи!)
+    function drawDogMat() {
+      const mx = 18, my = 440, mw = 152, mh = 76;
+
+      // Насыщенный тёмно-коричневый фон коврика
+      ctx.fillStyle = "#361e10";
+      ctx.beginPath();
+      ctx.roundRect(mx, my, mw, mh, 18);
+      ctx.fill();
+
+      // Тёмный кант
+      ctx.strokeStyle = "#1f1007";
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // Внутренний узорчатый орнамент
+      ctx.strokeStyle = "#8f5b34";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.roundRect(mx + 8, my + 8, mw - 16, mh - 16, 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Декоративные ромбы по углам
+      ctx.fillStyle = "#b07446";
+      const corners = [
+        [mx + 16, my + 16],
+        [mx + mw - 16, my + 16],
+        [mx + 16, my + mh - 16],
+        [mx + mw - 16, my + mh - 16]
+      ];
+      corners.forEach(([cx, cy]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 5);
+        ctx.lineTo(cx + 5, cy);
+        ctx.lineTo(cx, cy + 5);
+        ctx.lineTo(cx - 5, cy);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Бахрома по краям
+      ctx.strokeStyle = "#c7a882";
+      ctx.lineWidth = 2;
+      for (let fy = my + 10; fy <= my + mh - 10; fy += 8) {
+        ctx.beginPath();
+        ctx.moveTo(mx - 7, fy);
+        ctx.lineTo(mx, fy);
+        ctx.moveTo(mx + mw, fy);
+        ctx.lineTo(mx + mw + 7, fy);
+        ctx.stroke();
+      }
+
+      // Отпечаток собачьей лапки в центре коврика
+      const px = mx + mw / 2;
+      const py = my + mh / 2 + 4;
+      ctx.fillStyle = "#9e673d";
+
+      ctx.beginPath();
+      ctx.ellipse(px, py + 4, 11, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const toes = [
+        [-12, -5, -0.35],
+        [-4.5, -10, -0.12],
+        [4.5, -10, 0.12],
+        [12, -5, 0.35]
+      ];
+      toes.forEach(([dx, dy, rot]) => {
+        ctx.beginPath();
+        ctx.ellipse(px + dx, py + dy, 4.2, 5.8, rot, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Тарелка с румяными пирожками и волнами аппетитного аромата по всей комнате!
+    function drawPiesAndAroma() {
+      const tx = 980;
+      const ty = 332;
+
+      // Тарелка с голубой каёмкой
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(tx, ty, 38, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#7a9eb1";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Горка румяных пирожков
+      const pies = [
+        { x: tx - 14, y: ty - 5, rot: -0.18 },
+        { x: tx + 13, y: ty - 5, rot: 0.18 },
+        { x: tx,      y: ty - 6, rot: 0.02 },
+        { x: tx - 7,  y: ty - 13, rot: -0.1 },
+        { x: tx + 8,  y: ty - 13, rot: 0.12 }
+      ];
+
+      pies.forEach(p => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+
+        ctx.fillStyle = "#d98a3c";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#b5611d";
+        ctx.beginPath();
+        ctx.ellipse(0, -1.5, 10, 3.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#f2b872";
+        ctx.beginPath();
+        ctx.ellipse(-3, -2.5, 4, 1.5, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      });
+
+      // ВОЛНЫ АППЕТИТНОГО АРОМАТА, ПЛЫВУЩИЕ ОТ ПИРОЖКОВ ПО КОМНАТЕ К СПАНИЕЛЮ!
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        // Каждая волна аромата плавно плывёт от тарелки влево по комнате (на 720 px)
+        let progress = ((time * 1.4 + i * 120) % 720) / 720;
+        let ax = tx - 20 - progress * 700;
+        // Слегка поднимается вверх и покачивается в воздухе
+        let ay = ty - 28 - Math.sin(progress * Math.PI) * 55 + Math.sin(time * 0.06 + i * 1.7) * 14;
+        let alpha = Math.sin(progress * Math.PI) * 0.55;
+
+        ctx.strokeStyle = `rgba(255, 250, 240, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+
+        // Изящный завиток ароматного дымка
+        ctx.beginPath();
+        ctx.moveTo(ax + 24, ay);
+        ctx.bezierCurveTo(
+          ax + 12, ay - 12,
+          ax - 4,  ay + 12,
+          ax - 18, ay - 3
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawRobotVacuum() {
+      if (!robotVacuum) return;
+      const x = robotVacuum.x;
+      const y = robotVacuum.y;
+      ctx.save();
+      // Тень и низкий круглый корпус робота
+      ctx.fillStyle = "rgba(15, 10, 7, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y + 8, 30, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      circle(x, y, 27, "#b9bcb8");
+      circle(x, y, 23, "#d9dcd6");
+      ctx.strokeStyle = "#777d79";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, 24, 0.2, Math.PI * 1.8); ctx.stroke();
+      circle(x + 8, y - 7, 4, "#59666a");
+      circle(x + 8, y - 7, 2, "#a8d6d1");
+      // Вращающаяся боковая щётка
+      ctx.save();
+      ctx.translate(x - 18, y + 15);
+      ctx.rotate(robotVacuum.angle * 2);
+      ctx.strokeStyle = "#555b59";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate(Math.PI * 2 / 3);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 11); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = "#707875";
+      ctx.font = "bold 9px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText("ROBO", x, y + 3);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function updateRobotVacuum() {
+      // Робот ездит почти от одного края большого ковра до другого.
+      robotVacuum.x = 540 + Math.sin(time * 0.0045) * 325;
+      robotVacuum.y = 492 + Math.sin(time * 0.024) * 4;
+      robotVacuum.angle += 0.018;
+    }
+
+    // Собственный маленький коврик спаниеля у левого края комнаты.
+    function isOnStartMat(x, y) {
+      return x >= 18 && x <= 178 && y >= 432 && y <= 520;
+    }
+
+    function drawBone() {
+      const bones = [
+        { x: 360, y: 495 }, // первая половина большого ковра
+        { x: 540, y: 495 }  // центр большого ковра
+      ];
+      bones.forEach((bone, index) => {
+        if (boneEaten[index]) return;
+        ctx.save();
+        ctx.translate(bone.x, bone.y);
+        ctx.scale(0.62, 0.62);
+        ctx.rotate(-0.18);
+        ctx.fillStyle = "#f4e8cf";
+        ctx.strokeStyle = "#b99b72";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-25, -7);
+        ctx.lineTo(20, -7);
+        ctx.lineTo(20, -13);
+        ctx.arc(27, -13, 8, Math.PI, 0);
+        ctx.lineTo(34, -1);
+        ctx.arc(27, 5, 8, 0, Math.PI);
+        ctx.lineTo(20, 0);
+        ctx.lineTo(-20, 0);
+        ctx.lineTo(-20, 6);
+        ctx.arc(-27, 6, 8, 0, Math.PI);
+        ctx.lineTo(-34, -7);
+        ctx.arc(-27, -14, 8, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    function isInsideGrandmaGaze(x, y) {
+      // Бабушка смотрит влево и немного вниз: широкий, но ограниченный сектор.
+      // Проверка не зависит от того, находится ли спаниель за мебелью.
+      const eyeX = 799;
+      const eyeY = 250;
+      const dx = x - eyeX;
+      const dy = y - eyeY;
+      const distance = Math.hypot(dx, dy);
+      return dx < 18 && dy > 0 && distance <= 560;
+    }
+
+    // Спаниель может укрыться за короткими боковыми полотнами у окна.
+    // Они расположены по краям, поэтому не нависают над стартовым ковриком.
+    function isBehindCurtains(x, y) {
+      return y >= 430 && y <= 515 && ((x >= 18 && x <= 52) || (x >= 282 && x <= 318));
+    }
+
+    function drawCurtainsForeground() {
+      // Бежевые шторы почти до пола; нижний край остаётся выше стартового коврика.
+      const panels = [
+        { x: 16, w: 38 },
+        { x: 282, w: 38 }
+      ];
+      panels.forEach((panel) => {
+        ctx.save();
+        ctx.fillStyle = '#d8c3a2';
+        ctx.beginPath();
+        ctx.moveTo(panel.x, 36);
+        ctx.quadraticCurveTo(panel.x + 5, 65, panel.x + 3, 104);
+        ctx.lineTo(panel.x + 6, 401);
+        ctx.quadraticCurveTo(panel.x + panel.w / 2, 410, panel.x + panel.w - 5, 401);
+        ctx.lineTo(panel.x + panel.w - 3, 104);
+        ctx.quadraticCurveTo(panel.x + panel.w - 5, 65, panel.x + panel.w, 36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ad9879';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        // Мягкие складки
+        ctx.strokeStyle = '#eee2ce';
+        ctx.lineWidth = 3;
+        for (let fold = 0; fold < 3; fold++) {
+          const fx = panel.x + 8 + fold * 11;
+          ctx.beginPath();
+          ctx.moveTo(fx, 48);
+          ctx.bezierCurveTo(fx - 3, 150, fx + 3, 300, fx, 402);
+          ctx.stroke();
+        }
+        // Небольшой аккуратный подхват
+        ctx.strokeStyle = '#b69b75';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(panel.x + 2, 190);
+        ctx.quadraticCurveTo(panel.x + panel.w / 2, 198, panel.x + panel.w - 2, 190);
+        ctx.stroke();
+        ctx.restore();
+      });
+      rect(34, 29, 264, 7, '#765039');
+      circle(32, 32, 6, '#c49a67');
+      circle(300, 32, 6, '#c49a67');
+    }
+
+    function drawRoomAndBackFurniture() {
+      // Стены и пол
+      rect(0, 0, 1060, 415, "#f4dfc5");
+      rect(0, 415, 1060, 145, "#bd9067");
+
+      // Плинтус
+      rect(0, 407, 1060, 10, "#8c5d3c");
+
+      // Обои в горошек
+      for (let x = 35; x < 1060; x += 70) {
+        circle(x, 60, 3, "#d9b99a");
+        circle(x, 160, 3, "#d9b99a");
+        circle(x, 260, 3, "#d9b99a");
+      }
+
+      // Большое окно слева
+      rect(45, 43, 238, 215, "#946744");
+      rect(54, 52, 220, 196, "#a8d1d6");
+      // Светлое небо и мягкие облака за стеклом
+      circle(218, 91, 23, "#f4e3a9");
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.beginPath();
+      ctx.ellipse(111, 105, 35, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(137, 103, 26, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      rect(160, 52, 7, 196, "#fff1d9");
+      rect(54, 148, 220, 7, "#fff1d9");
+      // Подоконник с выступом и боковыми кронштейнами
+      rect(35, 255, 258, 15, "#805536");
+      rect(43, 248, 242, 9, "#b9845a");
+      ctx.fillStyle = "#805536";
+      ctx.beginPath();
+      ctx.moveTo(55, 270); ctx.lineTo(66, 270); ctx.lineTo(70, 281); ctx.lineTo(53, 281);
+      ctx.moveTo(260, 270); ctx.lineTo(273, 270); ctx.lineTo(279, 281); ctx.lineTo(262, 281);
+      ctx.fill();
+      // Небольшой цветочный горшок на подоконнике
+      ctx.fillStyle = "#bd7956";
+      ctx.beginPath();
+      ctx.moveTo(88, 247); ctx.lineTo(117, 247); ctx.lineTo(113, 226); ctx.lineTo(93, 226);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#63845a"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(102, 228); ctx.lineTo(97, 210); ctx.moveTo(103, 228); ctx.lineTo(112, 208);
+      ctx.stroke();
+      circle(96, 211, 7, "#6e9665");
+      circle(114, 208, 7, "#7b9d69");
+
+      // Картина на стене в центре
+      rect(455, 75, 115, 85, "#8a5a3c");
+      rect(463, 83, 99, 69, "#d8e2dc");
+      circle(495, 108, 12, "#e9c46a");
+      ctx.fillStyle = "#6b9080";
+      ctx.beginPath();
+      ctx.moveTo(463, 152);
+      ctx.lineTo(505, 115);
+      ctx.lineTo(540, 152);
+      ctx.fill();
+
+      // Старая тумба ТВ стоит НА ПОЛУ: ножки доходят до линии пола (y=415).
+      // Широкое основание и длинные ножки визуально однозначно опираются на пол.
+      rect(625, 397, 205, 15, "#765039");
+      rect(642, 348, 16, 57, "#60422f");
+      rect(797, 348, 16, 57, "#60422f");
+      rect(620, 389, 215, 10, "#a47750");
+      // Телевизор повёрнут на 90° по часовой стрелке и лежит короткой стороной на тумбе.
+      ctx.save();
+      ctx.translate(734, 337);
+      ctx.rotate(Math.PI / 2);
+      ctx.translate(-734, -321.5);
+      ctx.fillStyle = "#684832";
+      ctx.beginPath();
+      ctx.moveTo(682, 266); ctx.quadraticCurveTo(682, 257, 693, 257);
+      ctx.lineTo(773, 257); ctx.quadraticCurveTo(786, 257, 786, 270);
+      ctx.lineTo(786, 375); ctx.quadraticCurveTo(786, 386, 775, 386);
+      ctx.lineTo(693, 386); ctx.quadraticCurveTo(682, 386, 682, 375);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#a17a54"; ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "#171b20";
+      ctx.beginPath(); ctx.roundRect(691, 266, 67, 105, 12); ctx.fill();
+      // Голубоватое мерцание старого экрана
+      ctx.fillStyle = "#8bb2b4";
+      ctx.beginPath(); ctx.roundRect(696, 272, 57, 92, 10); ctx.fill();
+      ctx.fillStyle = "#d7e2c4";
+      ctx.beginPath(); ctx.ellipse(724, 316, 25, 30, 0, 0, Math.PI * 2); ctx.fill();
+      circle(716, 310, 6, "#e3bd73");
+      ctx.fillStyle = "#78917d";
+      ctx.beginPath(); ctx.moveTo(696, 360); ctx.lineTo(715, 328); ctx.lineTo(735, 360); ctx.fill();
+      ctx.fillStyle = "#c8a77c";
+      ctx.beginPath(); ctx.arc(770, 282, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(770, 301, 4, 0, Math.PI * 2); ctx.fill();
+      rect(766, 317, 8, 3, "#d1b18a");
+      ctx.restore();
+
+      // Большой тёмно-коричневый ковёр с классическим орнаментом
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(540, 495, 355, 48, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#352016";
+      ctx.fill();
+      ctx.clip();
+      ctx.fillStyle = "#482b1d";
+      ctx.beginPath();
+      ctx.ellipse(540, 495, 331, 39, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#b4875b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(540, 495, 342, 43, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#8e6241";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(540, 495, 320, 34, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Ряд повторяющихся ромбов и маленьких розеток
+      for (let rx = 220; rx <= 860; rx += 32) {
+        ctx.fillStyle = "#c19a70";
+        ctx.beginPath();
+        ctx.moveTo(rx, 478); ctx.lineTo(rx + 8, 495); ctx.lineTo(rx, 512); ctx.lineTo(rx - 8, 495);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#70452d";
+        ctx.beginPath(); ctx.arc(rx, 495, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      // Маленькие золотистые завитки вдоль внутренней каймы
+      ctx.strokeStyle = "#d0ad82";
+      ctx.lineWidth = 1.3;
+      for (let rx = 235; rx <= 845; rx += 48) {
+        ctx.beginPath();
+        ctx.arc(rx, 486, 5, 0.2, Math.PI - 0.2);
+        ctx.arc(rx, 504, 5, Math.PI + 0.2, Math.PI * 2 - 0.2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = "#c29b70";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(540, 495, 355, 48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 1. ТЁМНО-КОРИЧНЕВЫЙ КОВРИК С УЗОРОМ И ЛАПКОЙ
+      drawDogMat();
+
+      // 2. УКРЫТИЕ 1: Пуфик с пледом (x: 205..315)
+      rect(210, 365, 100, 65, "#9c6644");
+      rect(205, 355, 110, 16, "#b07d56");
+      ctx.fillStyle = "#c86d51";
+      ctx.beginPath();
+      ctx.moveTo(215, 355);
+      ctx.lineTo(305, 355);
+      ctx.lineTo(300, 446);
+      ctx.lineTo(220, 446);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. УКРЫТИЕ 2: Второе кресло (x: 375..525)
+      rect(385, 310, 130, 118, "#6b8068");
+      rect(375, 350, 150, 78, "#7d947a");
+      rect(375, 342, 24, 86, "#5d705a");
+      rect(501, 342, 24, 86, "#5d705a");
+      ctx.fillStyle = "#e3c598";
+      ctx.beginPath();
+      ctx.roundRect(410, 325, 48, 36, 8);
+      ctx.fill();
+      rect(385, 428, 14, 24, "#593b28");
+      rect(501, 428, 14, 24, "#593b28");
+
+      // Полнофигурная рыжая кошка рядом с кадкой: туловище, четыре лапы,
+      // голова с ушами и длинный поднятый хвост. Кадка/листья перекрывают её часть.
+      ctx.save();
+      ctx.strokeStyle = "#b96325";
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(714, 425);
+      ctx.bezierCurveTo(737, 416, 741, 395, 728, 388);
+      ctx.bezierCurveTo(719, 383, 714, 394, 721, 399);
+      ctx.stroke();
+      ctx.fillStyle = "#d98236";
+      ctx.beginPath();
+      ctx.ellipse(696, 431, 31, 16, -0.06, 0, Math.PI * 2);
+      ctx.fill();
+      // Лапы
+      ctx.strokeStyle = "#c8752f";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(678, 437); ctx.lineTo(676, 451);
+      ctx.moveTo(690, 440); ctx.lineTo(689, 452);
+      ctx.moveTo(708, 439); ctx.lineTo(710, 451);
+      ctx.moveTo(719, 435); ctx.lineTo(723, 448);
+      ctx.stroke();
+      // Голова и треугольные ушки
+      ctx.fillStyle = "#e18a3d";
+      ctx.beginPath();
+      ctx.arc(672, 414, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(659, 404); ctx.lineTo(658, 386); ctx.lineTo(673, 398);
+      ctx.moveTo(672, 398); ctx.lineTo(687, 386); ctx.lineTo(686, 407);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#f0b0a0";
+      ctx.beginPath();
+      ctx.moveTo(662, 400); ctx.lineTo(661, 392); ctx.lineTo(669, 399);
+      ctx.moveTo(677, 399); ctx.lineTo(684, 392); ctx.lineTo(682, 402);
+      ctx.closePath(); ctx.fill();
+      // Морда, глаза и нос
+      ctx.fillStyle = "#f7d8b0";
+      ctx.beginPath(); ctx.ellipse(665, 420, 9, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(678, 420, 9, 7, 0, 0, Math.PI * 2); ctx.fill();
+      circle(667, 412, 2.4, "#29221d");
+      circle(679, 412, 2.4, "#29221d");
+      circle(672, 419, 2.5, "#6e3828");
+      ctx.restore();
+
+      // 4. УКРЫТИЕ 3: Кадка с цветком (x: 565..675)
+      ctx.fillStyle = "#8a5332";
+      ctx.beginPath();
+      ctx.moveTo(582, 368);
+      ctx.lineTo(658, 368);
+      ctx.lineTo(650, 448);
+      ctx.lineTo(590, 448);
+      ctx.closePath();
+      ctx.fill();
+      rect(583, 382, 74, 5, "#4a3b32");
+      rect(587, 422, 66, 5, "#4a3b32");
+      // Пальма с крупными, широкими листьями.
+      ctx.save();
+      ctx.fillStyle = 'rgba(36, 55, 30, 0.12)';
+      ctx.beginPath();
+      ctx.ellipse(620, 286, 60, 48, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Изогнутый ствол.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#765033';
+      ctx.lineWidth = 11;
+      ctx.beginPath();
+      ctx.moveTo(620, 373);
+      ctx.bezierCurveTo(614, 350, 617, 326, 620, 296);
+      ctx.stroke();
+      ctx.strokeStyle = '#b58a5d';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(618, 365);
+      ctx.bezierCurveTo(615, 344, 618, 321, 620, 299);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(74, 48, 29, 0.42)';
+      ctx.lineWidth = 1.4;
+      [350, 338, 326, 314].forEach(y => {
+        ctx.beginPath(); ctx.moveTo(615, y); ctx.quadraticCurveTo(620, y + 2, 624, y); ctx.stroke();
+      });
+
+      // Каждый лист — широкая цельная пластина с заострённым кончиком и жилкой.
+      const broadFronds = [
+        { ex: 548, ey: 277, w: 17, color: '#477342', light: '#83a95d' },
+        { ex: 565, ey: 238, w: 18, color: '#527f43', light: '#91b66a' },
+        { ex: 594, ey: 213, w: 17, color: '#477640', light: '#8eb563' },
+        { ex: 629, ey: 207, w: 16, color: '#527f43', light: '#9abd70' },
+        { ex: 663, ey: 225, w: 18, color: '#477342', light: '#86ad61' },
+        { ex: 690, ey: 260, w: 17, color: '#527f43', light: '#91b66a' },
+        { ex: 684, ey: 292, w: 14, color: '#477342', light: '#83a95d' }
+      ];
+      broadFronds.forEach((f, index) => {
+        const sx = 620 + (index - 3) * 1.5;
+        const sy = 299 + Math.abs(index - 3) * 1.5;
+        const dx = f.ex - sx, dy = f.ey - sy;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len, ny = dx / len;
+        const w = f.w;
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.bezierCurveTo(sx + dx * 0.22 + nx * w * 0.72, sy + dy * 0.22 + ny * w * 0.72,
+                          sx + dx * 0.68 + nx * w, sy + dy * 0.68 + ny * w, f.ex, f.ey);
+        ctx.bezierCurveTo(sx + dx * 0.68 - nx * w * 0.78, sy + dy * 0.68 - ny * w * 0.78,
+                          sx + dx * 0.22 - nx * w * 0.55, sy + dy * 0.22 - ny * w * 0.55, sx, sy);
+        ctx.closePath();
+        ctx.fill();
+        // Светлая центральная жилка подчёркивает форму широкого листа.
+        ctx.strokeStyle = f.light;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + dx * 0.52 + nx * 2, sy + dy * 0.52 + ny * 2, f.ex, f.ey);
+        ctx.stroke();
+      });
+      // Два молодых листа в центре кроны.
+      ctx.strokeStyle = '#a0bd70';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(620, 299); ctx.quadraticCurveTo(611, 267, 616, 238); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(621, 299); ctx.quadraticCurveTo(632, 268, 638, 241); ctx.stroke();
+      ctx.restore();
+
+      // Косточка — соблазнительная находка в центре большого ковра.
+      drawBone();
+
+      // Робот-пылесос катается по большому ковру
+      drawRobotVacuum();
+
+      // 5. НИЗКИЙ КРУГЛЫЙ СТОЛИК
+      rect(925, 352, 13, 102, "#795039");
+      rect(1015, 352, 13, 102, "#795039");
+      ctx.fillStyle = "#765039";
+      ctx.beginPath();
+      ctx.roundRect(918, 346, 108, 15, 7);
+      ctx.fill();
+      ctx.fillStyle = "#9b6946";
+      ctx.beginPath();
+      ctx.ellipse(980, 344, 78, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#6d472f";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "#c18a5c";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(980, 341, 69, 14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      drawPiesAndAroma();
+    }
+
+    function drawGrandma() {
+      const gx = 815;
+
+      // Кресло
+      rect(gx - 20, 305, 95, 125, "#8f6557");
+      rect(gx - 65, 350, 140, 75, "#aa7968");
+      rect(gx - 55, 420, 15, 30, "#674b3e");
+      rect(gx + 55, 420, 15, 30, "#674b3e");
+
+      // Платье
+      ctx.fillStyle = "#718d83";
+      ctx.beginPath();
+      ctx.moveTo(gx - 15, 285);
+      ctx.lineTo(gx + 35, 285);
+      ctx.lineTo(gx + 40, 375);
+      ctx.lineTo(gx - 50, 375);
+      ctx.fill();
+
+      // Голова
+      let lookScan = grandma.state === "look" ? Math.sin(time * 0.14) * 5 : 0;
+      let headTilt = grandma.state === "sleep" ? 12 : (grandma.state === "look" ? 0 : 7);
+      let headY = 248 + headTilt;
+      // Во сне голова слегка откидывается назад, в сторону спинки кресла.
+      ctx.save();
+      if (grandma.state === "sleep") {
+        ctx.translate(gx + 5, headY);
+        ctx.rotate(0.12);
+        ctx.translate(-(gx + 5), -headY);
+      }
+      circle(gx + 5 + lookScan * 0.4, headY, 37, "#f0c7a2");
+
+      // Седые волосы и пучок
+      ctx.fillStyle = "#e1d6bf";
+      ctx.beginPath();
+      ctx.arc(gx + 8 + lookScan * 0.4, headY - 8, 39, Math.PI * 0.9, Math.PI * 2.15);
+      ctx.fill();
+      circle(gx + 45, headY - 5, 15, "#e1d6bf");
+
+      // Очки
+      ctx.strokeStyle = "#5c4334";
+      ctx.lineWidth = 2;
+      let eyeY = grandma.state === "look" ? headY - 2 : headY + 6;
+      let eyeX = gx - 16 + lookScan;
+      circle(eyeX, eyeY, 8, "rgba(255,255,255,0.22)");
+      ctx.strokeRect(eyeX - 8, eyeY - 6, 15, 11);
+
+      // Глаза
+      if (grandma.state === "sleep") {
+        ctx.strokeStyle = "#44342c";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(eyeX - 1, eyeY - 1, 5, 0.1, Math.PI - 0.1);
+        ctx.stroke();
+      } else if (grandma.state === "knit") {
+        circle(eyeX - 2, eyeY + 2, 3, "#44342c");
+      } else {
+        circle(eyeX - 2 + Math.sign(lookScan), eyeY - 1, 4.2, "#2b1e18");
+      }
+
+      // Рот
+      ctx.strokeStyle = "#9a5c4c";
+      ctx.lineWidth = 2;
+      if (grandma.state === "sleep") {
+        let snoreR = 3 + Math.abs(Math.sin(time * 0.08)) * 3;
+        circle(gx - 14, headY + 18, snoreR, "#9a5c4c");
+      } else if (suspicion > 10) {
+        circle(gx - 14, headY + 18, 6, "#9a5c4c");
+      } else {
+        ctx.beginPath();
+        ctx.arc(gx - 12, headY + 15, 8, 0.4, 2.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Руки
+      let handOffset = grandma.state === "knit" ? Math.sin(time * 0.3) * 4 : 0;
+      circle(gx - 28, 315 + handOffset, 11, "#efc5a0");
+      circle(gx - 12, 322 - handOffset, 11, "#efc5a0");
+
+      // Спицы и клубок
+      if (grandma.state === "knit" || grandma.state === "look") {
+        ctx.strokeStyle = "#d6a45e";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(gx - 42, 305 + handOffset);
+        ctx.lineTo(gx - 5, 330 - handOffset);
+        ctx.moveTo(gx - 38, 332 - handOffset);
+        ctx.lineTo(gx - 2, 308 + handOffset);
+        ctx.stroke();
+      }
+      circle(gx - 25, 348, 13, "#d98c87");
+
+      // Конус взгляда и индикаторы
+      if (grandma.state === "look") {
+        ctx.fillStyle = "rgba(220, 90, 60, 0.13)";
+        ctx.beginPath();
+        ctx.moveTo(eyeX - 2, eyeY);
+        ctx.arc(eyeX - 2, eyeY, 560, Math.PI / 2, Math.PI * 1.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(180, 90, 65, 0.32)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(eyeX - 2, eyeY, 560, Math.PI / 2, Math.PI * 1.5);
+        ctx.stroke();
+
+        ctx.font = "22px Georgia";
+        ctx.fillStyle = "#a65c4a";
+        ctx.fillText(suspicion > 0 ? "❗" : "👀", gx - 35, headY - 48);
+      } else if (grandma.state === "sleep") {
+        let zShift = (time % 60) * 0.4;
+        ctx.font = "bold 18px Georgia";
+        ctx.fillStyle = "#5b7c8d";
+        ctx.fillText("z", gx - 35, headY - 35 - zShift * 0.5);
+        ctx.fillText("Z", gx - 48, headY - 50 - zShift);
+      } else {
+        ctx.font = "20px Georgia";
+        ctx.fillStyle = "#6a5240";
+        if (grandma.nextSwitch - grandma.timer < 30) {
+          ctx.fillText("❓", gx - 30, headY - 48);
+        } else {
+          ctx.fillText("🧶", gx - 32, headY - 45);
+        }
+      }
+    }
+
+    function drawForegroundCoverOverlay() {
+      if (dog.y >= 452 || win) return;
+
+      ctx.save();
+      ctx.globalAlpha = 0.88;
+
+      // Пуфик
+      rect(210, 365, 100, 65, "#9c6644");
+      rect(205, 355, 110, 16, "#b07d56");
+      ctx.fillStyle = "#c86d51";
+      ctx.beginPath();
+      ctx.moveTo(215, 355);
+      ctx.lineTo(305, 355);
+      ctx.lineTo(300, 446);
+      ctx.lineTo(220, 446);
+      ctx.closePath();
+      ctx.fill();
+
+      // Второе кресло
+      rect(385, 310, 130, 118, "#6b8068");
+      rect(375, 350, 150, 78, "#7d947a");
+      rect(375, 342, 24, 86, "#5d705a");
+      rect(501, 342, 24, 86, "#5d705a");
+      ctx.fillStyle = "#e3c598";
+      ctx.beginPath();
+      ctx.roundRect(410, 325, 48, 36, 8);
+      ctx.fill();
+      rect(385, 428, 14, 24, "#593b28");
+      rect(501, 428, 14, 24, "#593b28");
+
+      // Кадка с цветком
+      ctx.fillStyle = "#8a5332";
+      ctx.beginPath();
+      ctx.moveTo(582, 368);
+      ctx.lineTo(658, 368);
+      ctx.lineTo(650, 448);
+      ctx.lineTo(590, 448);
+      ctx.closePath();
+      ctx.fill();
+      rect(583, 382, 74, 5, "#4a3b32");
+      rect(587, 422, 66, 5, "#4a3b32");
+
+      ctx.restore();
+    }
+
+    // ЕСТЕСТВЕННЫЕ УШИ АМЕРИКАНСКОГО КОКЕР-СПАНИЕЛЯ:
+    // В системе координат головы (где морда смотрит вправо +X, а вниз +Y):
+    // angle = 0 означает, что ухо свободно свисает строго вниз (+Y)!
+    // angle > 0 отводит ухо назад (-X, к спине/шее).
+    // angle < 0 подаёт ухо слегка вперёд (+X, к щеке).
+    function drawSpanielEars(headX, headY) {
+      const earRootX = headX - 4;
+      const earRootY = headY - 3;
+
+      function renderSingleEar(rootX, rootY, angle, length, width) {
+        ctx.save();
+        ctx.translate(rootX, rootY);
+        ctx.rotate(angle);
+        ctx.fillStyle = "#09090b";
+        ctx.strokeStyle = "#050506";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-width * 0.22, 0);
+        ctx.bezierCurveTo(-width * 0.95, length * 0.16, -width * 1.02, length * 0.72, -width * 0.48, length * 0.94);
+        ctx.quadraticCurveTo(0, length * 1.08, width * 0.48, length * 0.94);
+        ctx.bezierCurveTo(width * 1.02, length * 0.72, width * 0.95, length * 0.16, width * 0.22, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (dog.running) {
+        let flap = Math.sin(time * 0.45) * 0.16;
+        renderSingleEar(earRootX + 4, earRootY - 3, 1.48 + flap, 37, 20);
+        renderSingleEar(earRootX, earRootY + 1, 1.12 - flap, 39, 21);
+      } else if (grandma.state === "look") {
+        renderSingleEar(earRootX + 2, earRootY - 4, -0.18, 35, 20);
+      } else if (dog.hiding) {
+        renderSingleEar(earRootX - 1, earRootY + 2, 0.68, 35, 20);
+      } else {
+        let sway = dog.moving ? Math.sin(time * 0.35) * 0.08 : 0;
+        renderSingleEar(earRootX, earRootY, 0.24 + sway, 37, 20);
+      }
+    }
+
+    function drawDog() {
+      ctx.save();
+      let x = dog.x;
+      let baseOffset = dog.running ? -18 : -8;
+      let y = dog.y + baseOffset - jump + (dog.hiding ? 12 : 0);
+
+      let depthScale = win ? 1.0 : (0.94 + ((dog.y - 432) / 80) * 0.12);
+
+      // Тень на полу
+      ctx.fillStyle = "rgba(40, 25, 15, 0.22)";
+      ctx.beginPath();
+      ctx.ellipse(x, dog.y + 32 * depthScale, (dog.hiding ? 56 : 50) * depthScale, 10 * depthScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(x, y);
+      ctx.scale(dog.dir * depthScale, depthScale);
+
+      // В положении «замереть» хвост просто свисает вертикально вниз, без изгиба.
+      const tailDown = frozenByGrandma || scaredByRobot || dog.hiding;
+      ctx.strokeStyle = "#18181b";
+      ctx.lineWidth = 9;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-43, -6);
+      if (tailDown) {
+        ctx.lineTo(-44, 19);
+      } else {
+        ctx.lineTo(-50, -13 + Math.sin(time * 0.35) * 4);
+      }
+      ctx.stroke();
+
+      let legStride = (!dog.hiding && (dog.moving || returningToMat))
+        ? Math.sin(time * 0.38) * 9 : 0;
+
+      let legH = dog.hiding ? 11 : (dog.running ? 24 : 20);
+      let pawY = dog.hiding ? 16 : (dog.running ? 32 : 28);
+
+      // Задние лапы
+      ctx.fillStyle = "#111113";
+      ctx.beginPath();
+      ctx.ellipse(-34 - legStride * 0.5, 14, 12, legH, 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      circle(-37 - legStride * 0.5, pawY, 8, "#c88a55");
+
+      ctx.fillStyle = "#1c1c20";
+      ctx.beginPath();
+      ctx.ellipse(-26 + legStride * 0.6, 13, 14, legH + 1, 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#c88a55";
+      ctx.beginPath();
+      ctx.ellipse(-26 + legStride * 0.6, pawY, 10, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Прямая спина охотничьего спаниеля (холка выше попы)
+      let witherY = dog.hiding ? -8 : (dog.running ? -23 : -20);
+      let croupY  = dog.hiding ? -5 : (dog.running ? -14 : -11);
+      let bellyY  = dog.hiding ? 11 : (dog.running ? 14 : 13);
+
+      ctx.fillStyle = "#18181b";
+      ctx.beginPath();
+      ctx.moveTo(-43, croupY + 4);
+      ctx.quadraticCurveTo(-45, croupY - 2, -37, croupY);
+      ctx.lineTo(22, witherY);
+      ctx.quadraticCurveTo(36, witherY + 2, 40, 2);
+      ctx.quadraticCurveTo(38, bellyY + 2, 18, bellyY);
+      ctx.lineTo(-22, bellyY - 3);
+      ctx.quadraticCurveTo(-41, bellyY - 4, -43, croupY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Спина спаниеля снова ровная, насыщенно-чёрная — без перьеподобных штрихов.
+
+      // Пышная грудь с рыжим подпалом
+      ctx.fillStyle = "#c88a55";
+      ctx.beginPath();
+      ctx.ellipse(29, 2, 13, dog.running ? 16 : 14, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ДЛИННАЯ ПЫШНАЯ «ЮБОЧКА» ШЕРСТИ ПО НИЗУ КОРПУСА (сделана заметно длиннее!)
+      let skirtLen = dog.hiding ? 7 : (dog.running ? 15 : 13);
+      ctx.fillStyle = "#1d1d22";
+      for (let fx = -28; fx <= 25; fx += 8) {
+        let localBelly = bellyY + 1 + (fx > 0 ? 2 : -1);
+        let wave = Math.sin(fx * 0.35 + time * 0.15) * 1.2;
+        ctx.beginPath();
+        ctx.ellipse(fx, localBelly + skirtLen * 0.35 + wave, 7.5, skirtLen, 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Тонкие штрихи длинных шелковистых прядей на юбочке
+      ctx.strokeStyle = "rgba(12,12,14,0.35)";
+      ctx.lineWidth = 0.8;
+      for (let fx = -25; fx <= 22; fx += 9) {
+        let localBelly = bellyY + 1 + (fx > 0 ? 2 : -1);
+        ctx.beginPath();
+        ctx.moveTo(fx, localBelly - 2);
+        ctx.quadraticCurveTo(fx - 2, localBelly + skirtLen * 0.6, fx - 4, localBelly + skirtLen * 1.15);
+        ctx.stroke();
+      }
+
+      // Передние прямые высокие лапы
+      ctx.fillStyle = "#18181b";
+      ctx.beginPath();
+      ctx.ellipse(23 - legStride * 0.7, 15, 11, legH, -0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#d1935c";
+      ctx.beginPath();
+      ctx.ellipse(25 - legStride * 0.7, pawY + 1, 9.5, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Голова
+      let headX = 37;
+      let headY = dog.hiding ? -12 : (dog.running ? -32 : -28);
+
+      circle(headX, headY, 18.5, "#18181b");
+      circle(headX - 2, headY - 8, 13, "#222226");
+      // Небольшие мягкие блики на макушке и щеке делают шерсть объёмнее.
+      ctx.strokeStyle = "rgba(151,111,83,0.38)";
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(headX - 11, headY - 14);
+      ctx.quadraticCurveTo(headX - 5, headY - 20, headX + 1, headY - 17);
+      ctx.moveTo(headX - 13, headY - 5);
+      ctx.quadraticCurveTo(headX - 8, headY + 1, headX - 3, headY + 2);
+      ctx.stroke();
+
+      // Рыжая квадратная морда
+      ctx.fillStyle = "#c88a55";
+      ctx.beginPath();
+      ctx.roundRect(headX + 8, headY - 4, 20, 15, 6);
+      ctx.fill();
+
+      // Черный нос
+      circle(headX + 27, headY - 1, 4.5, "#09090b");
+
+      // Рыжая «бровка»
+      circle(headX + 10, headY - 10, 3, "#d1935c");
+
+      // Глаз
+      if (dog.hiding) {
+        ctx.strokeStyle = "#d1935c";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(headX + 7, headY - 5);
+        ctx.lineTo(headX + 14, headY - 5);
+        ctx.stroke();
+      } else {
+        circle(headX + 11, headY - 5, 3, "#2b190e");
+        circle(headX + 12, headY - 6, 1, "#ffffff");
+      }
+
+      // Отрисовка естественных ушей спаниеля
+      drawSpanielEars(headX, headY);
+
+      ctx.restore();
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "rgba(255,244,218,0.92)";
+      ctx.beginPath(); ctx.roundRect(744, 18, 138, 34, 10); ctx.fill();
+      ctx.strokeStyle = "#795035"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#59402e"; ctx.font = "bold 17px Georgia";
+      ctx.textAlign = "center";
+      ctx.fillText(`Время: ${formatGameTime(time)}`, 813, 41);
+
+      ctx.fillStyle = "rgba(255,244,218,0.94)";
+      ctx.beginPath(); ctx.roundRect(890, 7, 158, 76, 10); ctx.fill();
+      ctx.strokeStyle = "#795035"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#59402e"; ctx.font = "bold 14px Georgia";
+      ctx.fillText(`Очки: ${score} 🦴`, 969, 25);
+      ctx.font = "bold 12px Georgia";
+      ctx.fillText(`Рекорд очков: ${bestScore}`, 969, 46);
+      ctx.fillText(`Лучшее время: ${bestTime ? formatGameTime(bestTime) : "--:--"}`, 969, 67);
+      ctx.textAlign = "left";
+    }
+
+    function drawSuspicionBar() {
+      if (suspicion <= 0) return;
+      rect(430, 28, 200, 18, "#fff1d9");
+      rect(433, 31, (suspicion / 100) * 194, 12, "#c94a38");
+      ctx.strokeStyle = "#795035";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(430, 28, 200, 18);
+      ctx.fillStyle = "#59402e";
+      ctx.font = "bold 14px Georgia";
+      ctx.textAlign = "center";
+      ctx.fillText("ВНИМАНИЕ БАБУШКИ!", 530, 21);
+      ctx.textAlign = "left";
+    }
+
+    function update() {
+      if (!gameStarted || over) return;
+      time++;
+
+      // Робот-пылесос непрерывно перемещается по большому ковру.
+      updateRobotVacuum();
+
+      // Фоновые звуки бабушки: тихое похрапывание и негромкие щелчки спиц.
+      if (grandma.state === "sleep" && time - lastSnoreTime > 95) {
+        playSnore();
+        lastSnoreTime = time;
+      } else if (grandma.state === "knit" && time - lastKnitTime > 26) {
+        playKnitClick();
+        lastKnitTime = time;
+      }
+
+      // После встречи с кошкой спаниель отступает на большой ковёр,
+      // откуда игрок может продолжить путь и обойти её снизу.
+      if (returningToRug) {
+        dog.hiding = false;
+        dog.running = false;
+        dog.moving = true;
+        dog.dir = -1;
+        dog.y += (495 - dog.y) * 0.12;
+        if (dog.x > 540) {
+          dog.x -= 5;
+          if (time - lastStepTime > 10) { playStep(true); lastStepTime = time; }
+          msg.textContent = "Кошка не пропускает! Спаниель отступает на большой ковёр, чтобы обойти её. 🐈";
+        } else {
+          dog.x = 540;
+          dog.y = 495;
+          dog.dir = 1;
+          dog.moving = false;
+          returningToRug = false;
+          suspicion = 0;
+          msg.textContent = "Ты снова на большом ковре. Попробуй обойти рыжую кошку снизу! 🐾";
+        }
+        return;
+      }
+
+      // Возврат на стартовый коврик, если спаниеля всё-таки поймали.
+      if (returningToMat) {
+        dog.hiding = false;
+        dog.running = false;
+        dog.moving = true;
+        dog.dir = -1;
+        dog.y += (472 - dog.y) * 0.08;
+        if (dog.x > 88) {
+          dog.x -= 6;
+          if (time - lastStepTime > 9) {
+            playStep(true);
+            lastStepTime = time;
+          }
+          msg.textContent = "Бабушка заметила тебя! Спаниель возвращается на свой коврик... 🐾";
+        } else {
+          dog.x = 88;
+          dog.y = 472;
+          dog.dir = 1;
+          dog.moving = false;
+          returningToMat = false;
+          suspicion = 0;
+          rugPauseUntil = 0;
+          wasOnStartMat = false;
+          msg.textContent = "Ты снова на коврике. Ныряй стрелкой ↑ за мебель в центре!";
+        }
+        return;
+      }
+
+      // Бабушка регулярно засыпает: сон, короткий взгляд, вязание и снова сон.
+      grandma.timer++;
+      if (grandma.timer > grandma.nextSwitch) {
+        grandma.timer = 0;
+        if (grandma.state === "sleep") {
+          grandma.state = "look";
+          grandma.nextSwitch = 85 + Math.random() * 30;
+          playWakeUp();
+        } else if (grandma.state === "look") {
+          grandma.state = "knit";
+          grandma.nextSwitch = 125 + Math.random() * 45;
+        } else {
+          grandma.state = "sleep";
+          grandma.nextSwitch = 250 + Math.random() * 70;
+        }
+      }
+
+      let passed = dog.x > 845;
+      dog.running = passed;
+
+      const movingRight = keys["arrowright"] || keys["d"];
+      const movingLeft  = keys["arrowleft"]  || keys["a"];
+      const movingUp    = keys["arrowup"]    || keys["w"];
+      const movingDown  = keys["arrowdown"]  || keys["s"];
+
+      dog.hiding = Boolean(keys[" "]) && !passed;
+      if (dog.hiding && !wasHiding) playDogWhine(true);
+      wasHiding = dog.hiding;
+
+      const now = Date.now();
+      const rugPauseActive = !passed && now < rugPauseUntil;
+      const behindCurtains = !passed && isBehindCurtains(dog.x, dog.y);
+      frozenByGrandma = !passed && !behindCurtains && grandma.state === "look" && isInsideGrandmaGaze(dog.x, dog.y);
+
+      // Не даём спаниелю шагнуть навстречу пылесосу: оцениваем следующую позицию.
+      const intendedX = dog.x + ((movingRight ? 1 : 0) - (movingLeft ? 1 : 0)) * (passed ? 5.0 : 2.2);
+      const intendedY = dog.y + ((movingDown ? 1 : 0) - (movingUp ? 1 : 0)) * 1.7;
+      const robotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y - robotVacuum.y);
+      const predictedRobotDistance = Math.hypot(intendedX - robotVacuum.x, intendedY - robotVacuum.y);
+      const robotContact = !passed && robotDistance < 55;
+      scaredByRobot = !passed && (robotDistance < 88 || predictedRobotDistance < 88);
+      if (robotContact) {
+        returningToMat = true;
+        msg.textContent = "Ой! Спаниель столкнулся с роботом-пылесосом. Нужно вернуться на коврик! 🤖";
+        return;
+      }
+
+      // Пока бабушка смотрит в сторону собаки, спаниель замирает даже за мебелью.
+      // При приближении пылесоса он тоже останавливается заранее.
+      const blocked = dog.hiding || rugPauseActive || frozenByGrandma || scaredByRobot;
+      const speedX = passed ? 5.0 : 2.2;
+      const speedY = 1.7;
+      dog.moving = false;
+
+      if (!blocked) {
+        if (movingRight) {
+          dog.x += speedX;
+          dog.dir = 1;
+          dog.moving = true;
+        }
+        if (movingLeft) {
+          dog.x -= speedX;
+          dog.dir = -1;
+          dog.moving = true;
+        }
+        if (movingUp && !passed) {
+          dog.y -= speedY;
+          dog.moving = true;
+        }
+        if (movingDown && !passed) {
+          dog.y += speedY;
+          dog.moving = true;
+        }
+      }
+
+      dog.x = Math.max(70, Math.min(975, dog.x));
+      dog.y = Math.max(434, Math.min(510, dog.y));
+
+      // Каждая косточка съедается отдельно и приносит 10 очков.
+      const bonePositions = [{ x: 360, y: 495 }, { x: 540, y: 495 }];
+      if (!passed) {
+        bonePositions.forEach((bone, index) => {
+          if (!boneEaten[index] && Math.hypot(dog.x - bone.x, dog.y - bone.y) < 38) {
+            boneEaten[index] = true;
+            score += 10;
+            if (score > bestScore) {
+              bestScore = score;
+              try { localStorage.setItem("spanielBestScore", String(bestScore)); } catch (e) {}
+            }
+            msg.textContent = "Ням! Спаниель съел косточку и заработал 10 очков! 🦴 +10";
+          }
+        });
+      }
+
+      // Рыжая кошка — непроходимое препятствие. При встрече спаниель
+      // отступает на большой ковёр; обойти кошку можно по нижнему краю.
+      const catDistance = Math.hypot(dog.x - 696, dog.y - 454);
+      if (!passed && !returningToRug && catDistance < 53) {
+        returningToRug = true;
+        dog.moving = false;
+        msg.textContent = "МЯУ! Рыжая кошка не пропускает спаниеля. Нужно отступить на большой ковёр! 🐈";
+        return;
+      }
+
+      // Когда спаниель попадает на СВОЙ маленький коврик, он отдыхает 5 секунд.
+      // Большой центральный палас больше не запускает эту паузу.
+      const onStartMatNow = !passed && isOnStartMat(dog.x, dog.y);
+      if (onStartMatNow && !wasOnStartMat) {
+        rugPauseUntil = Date.now() + 5000;
+        dog.moving = false;
+      }
+      wasOnStartMat = onStartMatNow;
+
+      // Пересчитываем препятствия после шага, чтобы остановиться сразу при входе в опасную зону.
+      const currentRugPause = !passed && Date.now() < rugPauseUntil;
+      const behindCurtainsAfterMove = !passed && isBehindCurtains(dog.x, dog.y);
+      frozenByGrandma = !passed && !behindCurtainsAfterMove && grandma.state === "look" && isInsideGrandmaGaze(dog.x, dog.y);
+      const actualRobotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y - robotVacuum.y);
+      scaredByRobot = !passed && actualRobotDistance < 88;
+      if (!passed && actualRobotDistance < 55) {
+        returningToMat = true;
+        dog.moving = false;
+        msg.textContent = "Ой! Спаниель столкнулся с роботом-пылесосом. Нужно вернуться на коврик! 🤖";
+        return;
+      }
+      if (currentRugPause || frozenByGrandma || scaredByRobot) dog.moving = false;
+
+      // Если бабушка долго держит спаниеля в поле зрения, она его замечает.
+      if (frozenByGrandma && !dog.hiding) {
+        suspicion = Math.min(100, suspicion + 1.2);
+        if (suspicion >= 100) {
+          returningToMat = true;
+          dog.moving = false;
+          msg.textContent = "Бабушка заметила спаниеля! Возвращаемся на коврик... 👀";
+          return;
+        }
+      }
+
+      // Звуки движения.
+      if (dog.moving && time - lastStepTime > (passed ? 8 : 14)) {
+        playStep(passed);
+        lastStepTime = time;
+      }
+      if (dog.moving && !passed && time - lastDogSoundTime > 125) {
+        playDogSniff();
+        lastDogSoundTime = time;
+      }
+
+      const onStartMat = dog.x <= 168;
+      const inFurnitureX =
+        (dog.x >= 205 && dog.x <= 315) ||
+        (dog.x >= 375 && dog.x <= 525) ||
+        (dog.x >= 565 && dog.x <= 675);
+      const behindFurniture = inFurnitureX && dog.y < 454;
+
+      // Небольшая индикация опасности вместо автоматического наказания: нужно просто замереть.
+      if (frozenByGrandma) {
+        msg.textContent = "Бабушка оглянулась! Замри! Даже за мебелью нельзя шевелиться. 👀";
+      } else if (currentRugPause) {
+        suspicion = Math.max(0, suspicion - 1);
+        const secondsLeft = Math.max(1, Math.ceil((rugPauseUntil - Date.now()) / 1000));
+        msg.textContent = `Спаниель отдыхает на своём коврике. Подожди ещё ${secondsLeft} сек. 🐾`;
+      } else if (scaredByRobot) {
+        suspicion = Math.max(0, suspicion - 1);
+        msg.textContent = "Ой-ой! Робот-пылесос рядом! Спаниель испуганно замер... 🤖";
+      } else {
+        suspicion = Math.max(0, suspicion - 1.3);
+        if (!passed) {
+          if (dog.hiding) {
+            msg.textContent = "Спаниель спрятался и не шевелится. 🤫";
+          } else if (onStartMat) {
+            msg.textContent = "Ммм, пахнет пирожками! Ползи вправо (→) и вверх (↑) за мебель!";
+          } else if (isBehindCurtains(dog.x, dog.y)) {
+            msg.textContent = "Отлично! Спаниель спрятался за шторами у окна — бабушка его не видит! 🪟🤫";
+          } else if (behindFurniture) {
+            msg.textContent = "Отлично! Ты спрятался ЗА мебелью в глубине комнаты! 🪴";
+          } else if (grandma.state === "sleep") {
+            msg.textContent = "Бабушка тихонько похрапывает... Скорее ползи вперёд! 💤";
+          } else if (grandma.state === "knit") {
+            if (grandma.nextSwitch - grandma.timer < 30) {
+              msg.textContent = "Внимание! Бабушка скоро поднимет глаза от спиц! ❓";
+            } else {
+              msg.textContent = "Бабушка вяжет... Держись ближе к мебели (↑) по центру! 🧶";
+            }
+          }
+        }
+      }
+
+      // После бабушки спаниель уже бежит к столику.
+      if (passed && dog.x < 948) {
+        if (time - lastDogSoundTime > 38) {
+          playDogBark(1);
+          lastDogSoundTime = time;
+        }
+        dog.dir = 1;
+        dog.y += (455 - dog.y) * 0.1;
+        jump = Math.abs(Math.sin(time * 0.3)) * 15;
+        msg.textContent = "ТЯВ-ТЯВ! УШИ ПО ВЕТРУ! БЕЖИМ К ПИРОЖКАМ! 🐾";
+      }
+
+      // Финальный прыжок на низкий круглый столик.
+      if (dog.x >= 948) {
+        dog.x = 942;
+        dog.y = 315;
+        dog.dir = 1;
+        dog.running = false;
+        dog.hiding = false;
+        dog.moving = false;
+        jump = 0;
+        over = true;
+        win = true;
+        // Рекорд времени обновляется только после успешного завершения миссии.
+        if (!bestTime || time < bestTime) {
+          bestTime = time;
+          try { localStorage.setItem("spanielBestTime", String(bestTime)); } catch (e) {}
+        }
+        playWinFanfare();
+        msg.textContent = "УРА! Спаниель запрыгнул на столик! Миссия выполнена! 🐶🎉";
+      }
+    }
+
+    function drawEndBanner(title, subtitle) {
+      ctx.fillStyle = "rgba(255, 244, 218, 0.92)";
+      ctx.fillRect(240, 140, 580, 170);
+      ctx.strokeStyle = "#8a6040";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(240, 140, 580, 170);
+
+      ctx.fillStyle = "#795035";
+      ctx.textAlign = "center";
+      ctx.font = "34px Georgia";
+      ctx.fillText(title, 530, 205);
+      ctx.font = "21px Georgia";
+      ctx.fillText(subtitle, 530, 255);
+      ctx.textAlign = "left";
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, 1060, 560);
+      drawRoomAndBackFurniture();
+      drawGrandma();
+      drawDog();
+      drawForegroundCoverOverlay();
+      drawCurtainsForeground();
+      drawSuspicionBar();
+      drawScore();
+
+      if (win) {
+        drawEndBanner("ПОБЕДА! 🐶", "Хитрый кокер-спаниель запрыгнул на круглый столик!");
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
