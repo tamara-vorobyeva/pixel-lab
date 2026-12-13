@@ -75,7 +75,7 @@
 </head>
 <body>
   <h1>🐾 Тайная миссия спаниеля</h1>
-  <p>Проберись мимо бабушки, пережди на ковре, остерегайся робота-пылесоса и доберись до пирожков! Постарайся собрать косточки.</p>
+  <p>Проберись мимо бабушки, пережди на ковре или за мебелью, остерегайся робота-пылесоса и доберись до пирожков! Постарайся собрать косточки.</p>
   <canvas id="game" width="1060" height="560"></canvas>
   <p id="message">Тише! Бабушка дремлет. Стрелки — движение, Пробел — спрятаться. На своём коврике спаниель отдыхает 5 секунд.</p>
   
@@ -92,6 +92,7 @@
     <button class="touch-btn" id="btnHide">🤫 Замереть (Пробел)</button>
     <button class="sound-btn" id="btnSound" onclick="toggleSound()">🔊 Звук: ВКЛ</button>
     <button id="startButton" onclick="startGame()">Начать игру</button>
+    <button id="levelButton" onclick="startLevel(level < MAX_LEVEL ? level + 1 : 1)" style="display:none">Уровень 2 ➜</button>
   </div>
 
   <script>
@@ -108,6 +109,770 @@
     let lastKnitTime = 0;
     let lastAlertBeep = 0;
     let lastDogSoundTime = 0;
+    // ===== ВЕСТЕРН-ЗВУКИ (всё синтезируется, внешних файлов нет) =====
+    let noiseBuf = null;
+    let sfxTarget = null; // куда подключать звуки: шина фона или прямо в колонки
+    let sfxBus = null; // все звуковые эффекты игры идут через этот регулятор
+    function sfxOut() {
+      if (sfxTarget) return sfxTarget;
+      if (!sfxBus || sfxBus.context !== audioCtx) {
+        sfxBus = audioCtx.createGain();
+        sfxBus.connect(audioCtx.destination);
+      }
+      return sfxBus;
+    }
+    // Конец игры: глушим все эффекты (крики, удары, шаги…), остаётся только музыка
+    function muteSfx() {
+      if (!audioCtx) return;
+      const g = sfxOut().gain, now = audioCtx.currentTime;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(Math.max(0.0001, g.value), now);
+      g.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    }
+    function unmuteSfx() {
+      if (!audioCtx) return;
+      const g = sfxOut().gain, now = audioCtx.currentTime;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(1, now);
+    }
+    let ambienceTimer = null;
+
+    function getNoise() {
+      if (!noiseBuf) {
+        noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      return noiseBuf;
+    }
+
+    // Шумовой всплеск через фильтр
+    function noiseBurst(start, dur, type, freq, q, vol, freqEnd) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = getNoise();
+      src.loop = true;
+      const f = audioCtx.createBiquadFilter();
+      f.type = type;
+      f.frequency.setValueAtTime(freq, start);
+      if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, start + dur);
+      f.Q.setValueAtTime(q, start);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(vol, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      src.connect(f); f.connect(g); g.connect(sfxOut());
+      src.start(start, Math.random());
+      src.stop(start + dur + 0.02);
+    }
+
+    // Тональный звук с glide
+    function tone(start, dur, type, f0, f1, vol, filterFreq) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, start);
+      osc.frequency.exponentialRampToValueAtTime(f1, start + dur);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(vol, start + Math.min(0.03, dur * 0.2));
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      let last = osc;
+      if (filterFreq) {
+        const f = audioCtx.createBiquadFilter();
+        f.type = "lowpass";
+        f.frequency.setValueAtTime(filterFreq, start);
+        osc.connect(f); last = f;
+      }
+      last.connect(g); g.connect(sfxOut());
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    }
+
+    // Выстрел револьвера/винчестера: хлопок + эхо по каньону
+    // В фоне — не больше двух выстрелов за эпизод
+    const MAX_SHOTS_PER_EPISODE = 2;
+    let episodeShots = 0;
+    function gunshot(start, vol = 1, rifle = false) {
+      if (sfxTarget && sfxTarget === ambBus) {
+        if (episodeShots >= MAX_SHOTS_PER_EPISODE) return;
+        episodeShots++;
+      }
+      noiseBurst(start, 0.05, "highpass", 1800, 0.7, 0.34 * vol);
+      noiseBurst(start, rifle ? 0.5 : 0.32, "lowpass", 2600, 0.8, 0.3 * vol, 180);
+      tone(start, 0.18, "sine", rifle ? 150 : 190, 38, 0.38 * vol);
+      // эхо
+      noiseBurst(start + 0.16, 0.5, "lowpass", 900, 0.6, 0.09 * vol, 150);
+      noiseBurst(start + 0.34, 0.6, "lowpass", 600, 0.6, 0.045 * vol, 120);
+    }
+
+    // Стон
+    function groan(start, dur, pitch, vol) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const f = audioCtx.createBiquadFilter();
+      const vib = audioCtx.createOscillator();
+      const vibG = audioCtx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(pitch * 1.15, start);
+      osc.frequency.linearRampToValueAtTime(pitch, start + dur * 0.4);
+      osc.frequency.linearRampToValueAtTime(pitch * 0.72, start + dur);
+      vib.frequency.value = 6; vibG.gain.value = pitch * 0.03;
+      vib.connect(vibG); vibG.connect(osc.frequency);
+      f.type = "bandpass";
+      f.frequency.setValueAtTime(700, start);
+      f.frequency.linearRampToValueAtTime(420, start + dur);
+      f.Q.value = 2.2;
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(vol, start + dur * 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      osc.connect(f); f.connect(g); g.connect(sfxOut());
+      osc.start(start); vib.start(start);
+      osc.stop(start + dur + 0.02); vib.stop(start + dur + 0.02);
+    }
+
+
+    // Удар кулака / падение тела
+    function thud(start, vol = 1) {
+      tone(start, 0.14, "sine", 140, 45, 0.4 * vol);
+      noiseBurst(start, 0.08, "lowpass", 1200, 0.8, 0.22 * vol, 200);
+    }
+
+    // Удар кулаком в челюсть: хлёсткий шлепок + глухой удар
+    function punch(start, vol = 1) {
+      noiseBurst(start, 0.035, "bandpass", 2200, 0.8, 0.25 * vol);
+      tone(start + 0.005, 0.11, "sine", 170, 55, 0.32 * vol);
+      noiseBurst(start + 0.01, 0.09, "lowpass", 900, 0.7, 0.15 * vol, 150);
+    }
+
+    // Падение тела на пол: тяжёлый удар, отскок, шорох одежды, скрип досок, выдох
+    function bodyFall(start, vol = 1) {
+      // основной тяжёлый удар корпусом
+      tone(start, 0.32, "sine", 95, 32, 0.55 * vol);
+      noiseBurst(start, 0.22, "lowpass", 500, 0.7, 0.35 * vol, 80);
+      noiseBurst(start, 0.04, "bandpass", 1400, 0.9, 0.12 * vol);
+      // отскок / руки и ноги ударяются следом
+      tone(start + 0.14, 0.12, "sine", 120, 45, 0.25 * vol);
+      noiseBurst(start + 0.15, 0.1, "lowpass", 800, 0.7, 0.14 * vol, 150);
+      tone(start + 0.24, 0.08, "sine", 140, 60, 0.12 * vol);
+      // шорох одежды и пыль
+      noiseBurst(start + 0.05, 0.45, "bandpass", 2500, 0.6, 0.04 * vol, 1200);
+      // доски пола под весом
+      if (Math.random() < 0.6) plankCreak(start + 0.1, 0.7 * vol);
+      // выдох «уф»
+      if (Math.random() < 0.5) groan(start + 0.08, 0.3, 120 + Math.random() * 40, 0.06 * vol);
+    }
+
+    // ===== Голоса: крики дерущихся бандитов (хриплый надрывный голос на формантах) =====
+    const SHOUT_VOWELS = [[700, 1120], [700, 1120], [520, 860], [540, 1650]]; // а, а, о, э (мужской голос, чаще «а»)
+    let roughCurve = null;
+    function getRoughCurve() {
+      if (!roughCurve) {
+        roughCurve = new Float32Array(1024);
+        for (let i = 0; i < 1024; i++) roughCurve[i] = Math.tanh(((i / 1023) * 2 - 1) * 1.8);
+      }
+      return roughCurve;
+    }
+
+    // Голосовой тракт: сегменты {dur, p0, p1, vowel, amp}. Хрип = перегруз + рычащая модуляция + сип.
+    function voiceSeq(start, segs) {
+      const ac = audioCtx;
+      const src = ac.createOscillator(); src.type = "sawtooth";
+      const growl = ac.createOscillator(); growl.frequency.value = 30 + Math.random() * 10;
+      const growlG = ac.createGain(); growlG.gain.value = 0.2;
+      const am = ac.createGain(); am.gain.value = 0.75;
+      growl.connect(growlG); growlG.connect(am.gain);
+      const jit = ac.createOscillator(); jit.frequency.value = 27;
+      const jitG = ac.createGain(); jitG.gain.value = segs[0].p0 * 0.025;
+      jit.connect(jitG); jitG.connect(src.frequency);
+      const shaper = ac.createWaveShaper(); shaper.curve = getRoughCurve();
+      src.connect(am); am.connect(shaper);
+      const f1 = ac.createBiquadFilter(); f1.type = "bandpass"; f1.Q.value = 4;
+      const f2 = ac.createBiquadFilter(); f2.type = "bandpass"; f2.Q.value = 6;
+      const f3 = ac.createBiquadFilter(); f3.type = "bandpass"; f3.Q.value = 5; f3.frequency.value = 2700;
+      const g1 = ac.createGain(); g1.gain.value = 1.2;
+      const g2 = ac.createGain(); g2.gain.value = 0.9;
+      const g3 = ac.createGain(); g3.gain.value = 0.15;
+      const env = ac.createGain(); env.gain.setValueAtTime(0.0001, start);
+      shaper.connect(f1); f1.connect(g1); g1.connect(env);
+      shaper.connect(f2); f2.connect(g2); g2.connect(env);
+      shaper.connect(f3); f3.connect(g3); g3.connect(env);
+      // сип / надрыв голоса
+      const br = ac.createBufferSource(); br.buffer = getNoise(); br.loop = true;
+      const brF = ac.createBiquadFilter(); brF.type = "bandpass"; brF.frequency.value = 1600; brF.Q.value = 0.9;
+      const brG = ac.createGain(); brG.gain.value = 0.15;
+      br.connect(brF); brF.connect(brG); brG.connect(env);
+      const chest = ac.createOscillator(); chest.type = "sine";
+      const chestG = ac.createGain(); chestG.gain.value = 0.55;
+      chest.connect(chestG); chestG.connect(env);
+      env.connect(sfxOut());
+
+      let t = start;
+      segs.forEach((s) => {
+        const [v1, v2] = s.vowel;
+        f1.frequency.setTargetAtTime(v1, t, 0.012);
+        f2.frequency.setTargetAtTime(v2, t, 0.012);
+        src.frequency.setValueAtTime(s.p0, t);
+        src.frequency.linearRampToValueAtTime(s.p1, t + s.dur);
+        chest.frequency.setValueAtTime(s.p0, t);
+        chest.frequency.linearRampToValueAtTime(s.p1, t + s.dur);
+        if (s.cons) noiseBurst(t, 0.03, "highpass", 2500, 0.7, s.amp * 0.5);
+        env.gain.setTargetAtTime(s.amp, t + 0.005, 0.008);
+        env.gain.setTargetAtTime(s.amp * 0.04, t + s.dur - 0.025, 0.012);
+        t += s.dur + (s.gap || 0.02);
+      });
+      env.gain.setTargetAtTime(0.0001, t, 0.02);
+      [src, growl, jit, br, chest].forEach((n) => { n.start(start); n.stop(t + 0.15); });
+      return t;
+    }
+
+    const pickVowel = () => SHOUT_VOWELS[Math.floor(Math.random() * SHOUT_VOWELS.length)];
+
+    // Злой выкрик: 1–3 отрывистых слога и протяжный надрывный последний («Ах ты-ы-ы!»).
+    // base — обычная высота голоса; при крике она поднимается почти вдвое.
+    function angryPhrase(start, base, nSyl, vol = 0.1, ending = "fall") {
+      const P = Math.min(base, 120) * 1.1; // низкий мужской голос, даже в крике
+      const n = Math.max(1, Math.min(nSyl, 3));
+      const segs = [];
+      for (let i = 0; i < n; i++) {
+        const last = i === n - 1;
+        if (last) {
+          const dur = 0.3 + Math.random() * 0.25;
+          segs.push({ dur, p0: P * 1.2, p1: ending === "rise" ? P * 1.35 : P * 0.8, vowel: pickVowel(), amp: vol * 1.7, cons: Math.random() < 0.5 });
+        } else {
+          const p0 = P * (1 + Math.random() * 0.15);
+          segs.push({ dur: 0.08 + Math.random() * 0.05, p0, p1: p0 * 1.05, vowel: pickVowel(), amp: vol * 1.35, cons: Math.random() < 0.7 });
+        }
+      }
+      return voiceSeq(start, segs);
+    }
+
+    // Крик «А-а-а-а!» / «Эй!»: тон взлетает и срывается
+    function shout(start, dur, pitch, vol) {
+      const v = pickVowel();
+      pitch = Math.min(110, pitch * 0.42); // низкий мужской рык «А-а-а!»
+      return voiceSeq(start, [
+        { dur: dur * 0.3, p0: pitch * 0.95, p1: pitch * 1.3, vowel: v, amp: vol * 1.8, gap: 0 },
+        { dur: dur * 0.7, p0: pitch * 1.3, p1: pitch * 0.85, vowel: v, amp: vol * 1.8 }
+      ]);
+    }
+
+    // Выдох-удар «Ха!» нападающего
+    function grunt(start, base = 130, vol = 0.09) {
+      voiceSeq(start, [{ dur: 0.13, p0: Math.min(base, 120) * 0.95, p1: Math.min(base, 120) * 0.75, vowel: SHOUT_VOWELS[0], amp: vol * 1.6, cons: true }]);
+    }
+
+    // Вскрик боли «Ой!» / «Ай!» того, кого ударили
+    function painYell(start, base = 150, vol = 0.09) {
+      voiceSeq(start, [{ dur: 0.22, p0: Math.min(base, 120) * 1.3, p1: Math.min(base, 120) * 0.9, vowel: Math.random() < 0.5 ? SHOUT_VOWELS[2] : SHOUT_VOWELS[0], amp: vol * 1.7 }]);
+    }
+
+    // Женский визг свидетельницы драки
+    function scream(start, dur = 0.7, vol = 0.06) {
+      const osc = audioCtx.createOscillator();
+      const vib = audioCtx.createOscillator();
+      const vibG = audioCtx.createGain();
+      const f = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+      osc.type = "sawtooth";
+      const p = 750 + Math.random() * 200;
+      osc.frequency.setValueAtTime(p * 0.8, start);
+      osc.frequency.exponentialRampToValueAtTime(p * 1.15, start + 0.12);
+      osc.frequency.exponentialRampToValueAtTime(p * 0.85, start + dur);
+      vib.frequency.value = 7; vibG.gain.value = p * 0.03;
+      vib.connect(vibG); vibG.connect(osc.frequency);
+      f.type = "bandpass"; f.frequency.value = 2400; f.Q.value = 2;
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(vol, start + 0.06);
+      g.gain.setValueAtTime(vol, start + dur * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(f); f.connect(g); g.connect(audioCtx.destination);
+      osc.start(start); vib.start(start);
+      osc.stop(start + dur + 0.05); vib.stop(start + dur + 0.05);
+    }
+
+    // Перебранка: орут друг на друга, всё громче и выше, перебивают, в конце орут оба разом
+    function argue(start, vol = 1) {
+      const A = 82 + Math.random() * 10;   // бас
+      const B = 100 + Math.random() * 12;  // баритон
+      let t = start;
+      const turns = 2 + Math.floor(Math.random() * 2); // коротко: 2–3 реплики
+      for (let i = 0; i < turns; i++) {
+        const who = i % 2 === 0 ? A : B;
+        const anger = 1 + i * 0.05;
+        const end = angryPhrase(t, who * anger, 1 + Math.floor(Math.random() * 3), 0.085 * vol * anger, Math.random() < 0.5 ? "rise" : "fall");
+        t = end - 0.12 - Math.random() * 0.1; // перебивают
+      }
+      shout(t, 0.6, A * 2.4, 0.07 * vol);
+      shout(t + 0.08, 0.55, B * 2.4, 0.07 * vol);
+      return t + 0.7;
+    }
+
+    // Драка ковбоев: только удары кулаком и падение тела, без криков и ругани
+    function brawl(start, vol = 1) {
+      const t = start;
+      const n = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < n; i++) {
+        punch(t + i * (0.3 + Math.random() * 0.12), vol * (0.7 + Math.random() * 0.3));
+      }
+      const fallAt = t + n * 0.36 + 0.1;
+      bodyFall(fallAt, vol);
+      return fallAt + 1.1;
+    }
+
+
+    // Треск дерева / ломающихся досок
+    function woodCrack(start, vol = 1) {
+      // резкий излом волокон
+      noiseBurst(start, 0.03, "bandpass", 2600, 0.9, 0.22 * vol);
+      noiseBurst(start + 0.02, 0.06, "bandpass", 1300, 1.1, 0.18 * vol);
+      noiseBurst(start + 0.06, 0.14, "lowpass", 700, 0.7, 0.1 * vol, 200);
+      // щепки и мелкие отломки
+      [0.1, 0.15, 0.22, 0.3].forEach((d) => {
+        if (Math.random() < 0.7) {
+          noiseBurst(start + d + Math.random() * 0.03, 0.025, "bandpass", 1500 + Math.random() * 1500, 1.5, 0.06 * vol);
+        }
+      });
+    }
+
+    // Скрип и треск доски под ногой / под тяжестью
+    function plankCreak(start, vol = 1) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const f = audioCtx.createBiquadFilter();
+      const base = 90 + Math.random() * 50;
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(base, start);
+      osc.frequency.linearRampToValueAtTime(base * 1.5, start + 0.18);
+      osc.frequency.linearRampToValueAtTime(base * 1.1, start + 0.32);
+      f.type = "bandpass"; f.frequency.value = 650; f.Q.value = 4;
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.05 * vol, start + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      osc.connect(f); f.connect(g); g.connect(sfxOut());
+      osc.start(start); osc.stop(start + 0.36);
+      noiseBurst(start + 0.2, 0.04, "bandpass", 1800, 1.2, 0.08 * vol);
+    }
+
+    // Ломающийся забор/стол в драке: серия трещин
+    function plankBreak(start, vol = 1) {
+      plankCreak(start, vol * 0.8);
+      woodCrack(start + 0.25, vol);
+      woodCrack(start + 0.38, vol * 0.7);
+      thud(start + 0.45, vol * 0.5);
+    }
+
+    // Скрип шин / визг тормозов
+    function tireScreech(start, dur = 0.5, vol = 1) {
+      noiseBurst(start, dur, "bandpass", 2300, 7, 0.1 * vol, 1500);
+    }
+
+    // Клаксон старого авто
+    function carHorn(start, vol = 1) {
+      [370, 466].forEach((fr) => tone(start, 0.28, "sawtooth", fr, fr * 0.99, 0.03 * vol, 900));
+    }
+
+    // Проезжающий мимо автомобиль (доплер)
+    function carPass(start, vol = 1) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const f = audioCtx.createBiquadFilter();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(70, start);
+      osc.frequency.linearRampToValueAtTime(115, start + 0.7);
+      osc.frequency.exponentialRampToValueAtTime(58, start + 1.8);
+      f.type = "lowpass"; f.frequency.value = 420;
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.1 * vol, start + 0.7);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 1.8);
+      osc.connect(f); f.connect(g); g.connect(sfxOut());
+      osc.start(start); osc.stop(start + 1.85);
+      noiseBurst(start, 1.6, "bandpass", 700, 0.8, 0.05 * vol, 300);
+      tireRoar(start, 1.4, 0.8 * vol);
+    }
+
+    // Шуршание и рёв шин по асфальту/гравию на скорости (нарастает и уходит)
+    function tireRoar(start, dur = 1.6, vol = 1) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = getNoise(); src.loop = true;
+      const f = audioCtx.createBiquadFilter();
+      f.type = "bandpass"; f.Q.value = 1.1;
+      f.frequency.setValueAtTime(450, start);
+      f.frequency.linearRampToValueAtTime(1300, start + dur * 0.45);
+      f.frequency.exponentialRampToValueAtTime(420, start + dur);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.09 * vol, start + dur * 0.45);
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      // низкий гул протектора
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.value = 260;
+      const g2 = audioCtx.createGain();
+      g2.gain.setValueAtTime(0.001, start);
+      g2.gain.linearRampToValueAtTime(0.08 * vol, start + dur * 0.45);
+      g2.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      src.connect(f); f.connect(g); g.connect(sfxOut());
+      src.connect(lp); lp.connect(g2); g2.connect(sfxOut());
+      src.start(start, Math.random()); src.stop(start + dur + 0.05);
+    }
+
+    // Автомобильная погоня (короткая): рёв мотора с одной передачей, шины, иногда занос
+    function carChase(start, vol = 1) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const f = audioCtx.createBiquadFilter();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(60, start);
+      osc.frequency.linearRampToValueAtTime(140, start + 0.5);
+      osc.frequency.linearRampToValueAtTime(95, start + 0.56);   // передача
+      osc.frequency.linearRampToValueAtTime(150, start + 0.9);
+      osc.frequency.exponentialRampToValueAtTime(60, start + 1.3);
+      f.type = "lowpass"; f.frequency.value = 600;
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.06 * vol, start + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 1.3);
+      osc.connect(f); f.connect(g); g.connect(sfxOut());
+      osc.start(start); osc.stop(start + 1.35);
+      tireRoar(start, 1.3, 0.8 * vol);
+      if (Math.random() < 0.4) tireScreech(start + 0.7, 0.3, 0.7 * vol);
+    }
+
+    // Свист ветра / пустыни
+    function wind(start, dur = 2.5, vol = 1) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = getNoise(); src.loop = true;
+      const f = audioCtx.createBiquadFilter();
+      f.type = "bandpass"; f.Q.value = 3;
+      f.frequency.setValueAtTime(400, start);
+      f.frequency.linearRampToValueAtTime(900, start + dur * 0.5);
+      f.frequency.linearRampToValueAtTime(350, start + dur);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.035 * vol, start + dur * 0.5);
+      g.gain.linearRampToValueAtTime(0.001, start + dur);
+      src.connect(f); f.connect(g); g.connect(sfxOut());
+      src.start(start, Math.random()); src.stop(start + dur + 0.05);
+    }
+
+    // Низкая "губная гармошка/гитара" в духе вестерна
+    function twang(start, freq, dur = 0.6, vol = 1) {
+      tone(start, dur, "sawtooth", freq, freq * 0.995, 0.05 * vol, 1400);
+      tone(start, dur * 0.6, "triangle", freq * 2, freq * 2, 0.025 * vol);
+    }
+
+    // ===== Фон: эпизоды-волны =====
+    // Каждый эпизод ~24 с нарастает от тихого начала к кульминации (громкость и плотность событий растут),
+    // затем звук затихает, 7 с пауза, и начинается новый эпизод с новым сюжетом на экране телевизора.
+    const EPISODE_LEN = 24;
+    const EPISODE_PAUSE = 7;
+    let ambBus = null;
+    let ambBed = null;
+    let epStart = 0;
+    let epBusyUntil = 0;
+    let epClimaxDone = false;
+
+    // Каждое событие возвращает время своего окончания
+    const after = (t, d) => t + d;
+    const EPISODE_EVENTS = {
+      // 0 — автопогоня
+      0: {
+        calm: [
+          (t) => { carPass(t, 0.5); return after(t, 1.8); },
+          (t) => { wind(t, 3, 0.6); return after(t, 1.2); },
+          (t) => { shout(t, 0.4, 230, 0.035); return after(t, 0.6); }
+        ],
+        mid: [
+          (t) => { carChase(t, 0.6); return after(t, 1.3); },
+          (t) => { carPass(t, 0.7); carHorn(t + 0.5, 0.5); return after(t, 1.6); },
+          (t) => { gunshot(t, 0.45); shout(t + 0.2, 0.4, 260, 0.05); return after(t, 0.9); },
+          (t) => { tireScreech(t, 0.5, 0.7); return after(t, 0.8); }
+        ],
+        hot: [
+          (t) => { carChase(t, 0.9); gunshot(t + 0.5, 0.6); gunshot(t + 0.85, 0.55, true); return after(t, 1.4); },
+          (t) => { tireScreech(t, 0.6, 0.9); woodCrack(t + 0.55, 0.8); bodyFall(t + 0.65, 0.8); return after(t, 1.3); },
+          (t) => { gunshot(t, 0.6); gunshot(t + 0.3, 0.55); gunshot(t + 0.55, 0.6, true); scream(t + 0.4, 0.6, 0.05); return after(t, 1.1); }
+        ],
+        // авария в конце погони
+        climax: (t) => {
+          carChase(t, 1);
+          tireScreech(t + 0.9, 0.9, 1);
+          thud(t + 1.8, 1); thud(t + 1.88, 0.8);
+          woodCrack(t + 1.82, 1); woodCrack(t + 1.95, 0.8); woodCrack(t + 2.1, 0.6);
+          noiseBurst(t + 1.8, 1.2, "lowpass", 900, 0.7, 0.25, 120);
+          scream(t + 2.1, 0.8, 0.06);
+          groan(t + 2.9, 0.8, 130, 0.08);
+          return after(t, 3.8);
+        }
+      },
+      // 1 — драка в салуне: только два звука — удар кулаком и падение тела (без криков)
+      1: {
+        calm: [
+          (t) => { punch(t, 0.5); return after(t, 0.9); }
+        ],
+        mid: [
+          (t) => { punch(t, 0.8); punch(t + 0.35, 0.8); return after(t, 0.9); },
+          (t) => { punch(t, 0.8); bodyFall(t + 0.4, 0.7); return after(t, 1.2); }
+        ],
+        hot: [
+          (t) => brawl(t, 1),
+          (t) => { punch(t, 1); bodyFall(t + 0.3, 0.9); return after(t, 1.3); }
+        ],
+        climax: (t) => after(brawl(t, 1), 1.0)
+      },
+      // 2 — перестрелка в каньоне
+      2: {
+        calm: [
+          (t) => { wind(t, 3, 0.8); return after(t, 1.2); },
+          (t) => { gunshot(t, 0.3, true); return after(t, 1.0); },
+          (t) => { shout(t, 0.5, 220, 0.03); return after(t, 0.8); }
+        ],
+        mid: [
+          (t) => { gunshot(t, 0.5); gunshot(t + 0.45, 0.45, true); return after(t, 1.1); },
+          (t) => { shout(t, 0.5, 240, 0.06); gunshot(t + 0.6, 0.5); return after(t, 1.2); },
+          (t) => { gunshot(t, 0.5, true); bodyFall(t + 0.4, 0.6); return after(t, 1.2); }
+        ],
+        hot: [
+          (t) => { for (let i = 0; i < 4; i++) gunshot(t + i * 0.22 + Math.random() * 0.08, 0.5 + Math.random() * 0.2, i % 2 === 1); shout(t + 0.3, 0.4, 280, 0.05); return after(t, 1.2); },
+          (t) => { gunshot(t, 0.7); bodyFall(t + 0.3, 0.9); groan(t + 0.7, 0.7, 135, 0.08); return after(t, 1.5); },
+          (t) => { gunshot(t, 0.6); scream(t + 0.2, 0.6, 0.05); gunshot(t + 0.5, 0.6, true); return after(t, 1.1); }
+        ],
+        // финальная перестрелка
+        climax: (t) => {
+          for (let i = 0; i < 8; i++) gunshot(t + i * 0.18 + Math.random() * 0.06, 0.6 + Math.random() * 0.3, i % 3 === 0);
+          shout(t + 0.4, 0.5, 290, 0.06);
+          bodyFall(t + 1.7, 1);
+          groan(t + 2.1, 0.9, 125, 0.09);
+          return after(t, 3.2);
+        }
+      }
+    };
+
+    function runAmbientEvent(fn, at) {
+      sfxTarget = ambBus; // звуки фона идут через общую шину громкости эпизода
+      let end;
+      try { end = fn(at); } finally { sfxTarget = null; }
+      return typeof end === "number" ? end : at + 1.2;
+    }
+
+    function startEpisode(now) {
+      epStart = now;
+      epBusyUntil = now + 0.8;
+      epClimaxDone = false;
+      episodeShots = 0;
+      tvStoryIndex++; // новый сюжет на экране телевизора
+      // нарастание: тихо → громко, затем затухание в паузу
+      const g = ambBus.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(0.0001, now);
+      g.linearRampToValueAtTime(0.3, now + 1.5);
+      g.linearRampToValueAtTime(1.0, now + EPISODE_LEN - 1);
+      g.setValueAtTime(1.0, now + EPISODE_LEN);
+      g.exponentialRampToValueAtTime(0.0001, now + EPISODE_LEN + 1.8);
+      // фоновый гул толпы/ветра тоже нарастает
+      const bg = ambBed.gain.gain;
+      bg.cancelScheduledValues(now);
+      bg.setValueAtTime(0.008, now);
+      bg.linearRampToValueAtTime(0.05, now + EPISODE_LEN - 1);
+    }
+
+    function ambienceTick() {
+      if (!soundEnabled || !audioCtx || !ambBus) return;
+      const now = audioCtx.currentTime;
+      const t = now - epStart;
+      if (t >= EPISODE_LEN + EPISODE_PAUSE) { startEpisode(now); return; }
+      if (t >= EPISODE_LEN - 0.5 || now < epBusyUntil) return; // пауза или событие ещё звучит
+      const x = t / EPISODE_LEN; // интенсивность 0..1
+      const pool = EPISODE_EVENTS[tvStoryIndex % 3];
+      if (x > 0.8) {
+        if (!epClimaxDone) {
+          epClimaxDone = true;
+          epBusyUntil = runAmbientEvent(pool.climax, now + 0.05);
+        }
+        return;
+      }
+      // чем ближе к кульминации, тем меньше промежутки между событиями
+      if (Math.random() > 0.3 + 0.7 * x) return;
+      const list = x < 0.3 ? pool.calm : (x < 0.58 ? pool.mid : pool.hot);
+      const fn = list[Math.floor(Math.random() * list.length)];
+      const end = runAmbientEvent(fn, now + 0.05);
+      epBusyUntil = end - (0.1 + 0.4 * x); // на пике события наплывают друг на друга
+    }
+
+    function startAmbience() {
+      if (ambienceTimer || !audioCtx) return;
+      ambBus = audioCtx.createGain();
+      ambBus.gain.value = 0.0001;
+      ambBus.connect(sfxOut());
+      // непрерывный фон: гул толпы и ветер, без тональных призвуков
+      const src = audioCtx.createBufferSource();
+      src.buffer = getNoise(); src.loop = true;
+      const f = audioCtx.createBiquadFilter();
+      f.type = "bandpass"; f.frequency.value = 420; f.Q.value = 0.6;
+      const lfo = audioCtx.createOscillator();
+      const lfoG = audioCtx.createGain();
+      lfo.frequency.value = 0.15; lfoG.gain.value = 180;
+      lfo.connect(lfoG); lfoG.connect(f.frequency);
+      const g = audioCtx.createGain(); g.gain.value = 0.008;
+      src.connect(f); f.connect(g); g.connect(ambBus);
+      src.start(); lfo.start();
+      ambBed = { src, lfo, gain: g };
+      startEpisode(audioCtx.currentTime);
+      ambienceTimer = setInterval(ambienceTick, 200);
+    }
+
+    function stopAmbience() {
+      clearInterval(ambienceTimer);
+      ambienceTimer = null;
+      if (ambBus && audioCtx) {
+        const now = audioCtx.currentTime;
+        try {
+          ambBus.gain.cancelScheduledValues(now);
+          ambBus.gain.setValueAtTime(Math.max(0.0001, ambBus.gain.value), now);
+          ambBus.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+        } catch (e) {}
+      }
+      if (ambBed) {
+        try { ambBed.src.stop(audioCtx.currentTime + 0.2); ambBed.lfo.stop(audioCtx.currentTime + 0.2); } catch (e) {}
+      }
+      ambBus = null;
+      ambBed = null;
+    }
+
+    // ===== Бандитская музыка в духе спагетти-вестернов (своя мелодия), играет по кругу во время игры =====
+    // Ля минор с «напряжённым» ми-мажором, свист с вибрато, щипковая гитара «бум-чак», бас.
+    const MB = 0.6; // длительность доли, с (100 ударов в минуту)
+    const MUSIC_CHORDS = [
+      [110.00, [220.00, 261.63, 329.63]], // Am
+      [110.00, [220.00, 261.63, 329.63]], // Am
+      [146.83, [293.66, 349.23, 440.00]], // Dm
+      [110.00, [220.00, 261.63, 329.63]], // Am
+      [87.31, [174.61, 220.00, 261.63]],  // F
+      [82.41, [207.65, 246.94, 329.63]],  // E
+      [110.00, [220.00, 261.63, 329.63]], // Am
+      [82.41, [207.65, 246.94, 329.63]]   // E
+    ];
+    // [такт, доля, длительность в долях, частота]
+    const MUSIC_MELODY = [
+      [0, 0, 1.5, 880.00], [0, 1.5, 0.5, 987.77], [0, 2, 2, 1046.50],
+      [1, 0, 1, 987.77], [1, 1, 1, 880.00], [1, 2, 2, 659.25],
+      [2, 0, 1.5, 698.46], [2, 1.5, 0.5, 659.25], [2, 2, 1, 587.33], [2, 3, 1, 698.46],
+      [3, 0, 3, 659.25],
+      [4, 0, 1.5, 698.46], [4, 1.5, 0.5, 783.99], [4, 2, 2, 880.00],
+      [5, 0, 1, 987.77], [5, 1, 1, 830.61], [5, 2, 2, 659.25],
+      [6, 0, 1, 880.00], [6, 1, 1, 1046.50], [6, 2, 1, 987.77], [6, 3, 1, 880.00],
+      [7, 0, 4, 830.61]
+    ];
+    let musicBus = null;
+    let musicTimer = null;
+    let musicNextBar = 0;
+    let musicBar = 0;
+
+    function mPluck(f, t, dur, v) {
+      [0].forEach((det) => {
+        const o = audioCtx.createOscillator();
+        const lp = audioCtx.createBiquadFilter();
+        const g = audioCtx.createGain();
+        o.type = "sawtooth";
+        o.frequency.value = f;
+        o.detune.value = det;
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(2600, t);
+        lp.frequency.exponentialRampToValueAtTime(500, t + 0.3);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(v, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(lp); lp.connect(g); g.connect(musicBus);
+        o.start(t); o.stop(t + dur + 0.05);
+      });
+    }
+
+    function mBass(f, t, v) {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = "triangle";
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(v, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + MB * 1.6);
+      o.connect(g); g.connect(musicBus);
+      o.start(t); o.stop(t + MB * 1.7);
+    }
+
+    function mWhistle(f, t, dur, v) {
+      const o = audioCtx.createOscillator();
+      const vib = audioCtx.createOscillator();
+      const vg = audioCtx.createGain();
+      const g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(f * 0.96, t);
+      o.frequency.linearRampToValueAtTime(f, t + 0.06); // подъезд к ноте, как у свиста
+      vib.frequency.value = 5.6;
+      vg.gain.setValueAtTime(0, t);
+      vg.gain.linearRampToValueAtTime(f * 0.013, t + Math.min(0.3, dur));
+      vib.connect(vg); vg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(v, t + 0.05);
+      g.gain.setValueAtTime(v, t + dur * 0.8);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
+      o.connect(g); g.connect(musicBus);
+      o.start(t); vib.start(t);
+      o.stop(t + dur + 0.1); vib.stop(t + dur + 0.1);
+    }
+
+    function scheduleMusicBar(i, t) {
+      const [root, chord] = MUSIC_CHORDS[i % 8];
+      // бас: «бум» на 1-й и 3-й доле
+      mBass(root, t, 0.11);
+      mBass(root * 1.5, t + 2 * MB, 0.09);
+      // гитара: «чак» на 2-й и 4-й доле + скачущая восьмая перед 4-й
+      [1, 2.5, 3].forEach((b) => {
+        chord.forEach((f, k) => mPluck(f, t + b * MB + k * 0.018, 0.45, b === 2.5 ? 0.018 : 0.026));
+      });
+      // мелодия: в нечётных кругах — свист, в чётных — гитара на октаву ниже
+      const whistleLoop = Math.floor(i / 8) % 2 === 0;
+      MUSIC_MELODY.forEach(([bar, beat, d, f]) => {
+        if (bar !== i % 8) return;
+        const st = t + beat * MB;
+        if (whistleLoop) mWhistle(f, st, d * MB, 0.05);
+        else mPluck(f / 2, st, Math.max(0.5, d * MB), 0.05);
+      });
+    }
+
+    function musicTick() {
+      if (!audioCtx || !musicBus) return;
+      while (musicNextBar < audioCtx.currentTime + 0.6) {
+        scheduleMusicBar(musicBar, musicNextBar);
+        musicNextBar += 4 * MB;
+        musicBar++;
+      }
+    }
+
+    function startMusic() {
+      if (musicTimer || !audioCtx) return;
+      musicBus = audioCtx.createGain();
+      musicBus.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      musicBus.gain.linearRampToValueAtTime(0.6, audioCtx.currentTime + 2);
+      musicBus.connect(audioCtx.destination);
+      musicBar = 0;
+      musicNextBar = audioCtx.currentTime + 0.2;
+      musicTick();
+      musicTimer = setInterval(musicTick, 150);
+    }
+
+    function stopMusic() {
+      clearInterval(musicTimer);
+      musicTimer = null;
+      if (musicBus && audioCtx) {
+        const now = audioCtx.currentTime;
+        try {
+          musicBus.gain.cancelScheduledValues(now);
+          musicBus.gain.setValueAtTime(Math.max(0.0001, musicBus.gain.value), now);
+          musicBus.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+        } catch (e) {}
+      }
+      musicBus = null;
+    }
+
+    let tvAudioRunning = false;
+    let tvStoryIndex = 0; // номер сюжета на экране телевизора
+    let tvSpeakingNow = false;
 
     function initAudio() {
       if (!soundEnabled) return;
@@ -118,6 +883,42 @@
       if (audioCtx.state === "suspended") {
         audioCtx.resume();
       }
+      if (gameStarted && !over && !tvAudioRunning) {
+        startTvAudio();
+      }
+    }
+
+    // Фон (раньше — телевизор): теперь погоня и перестрелка в стиле вестерна
+    function startTvAudio() {
+      if (!soundEnabled || !gameStarted || over || tvAudioRunning || !audioCtx) return;
+      tvAudioRunning = true;
+      tvSpeakingNow = true; // телевизор на экране «оживает»
+      startAmbience();
+      startMusic();
+    }
+
+    function stopTvAudio() {
+      tvAudioRunning = false;
+      tvSpeakingNow = false;
+      stopAmbience();
+      stopMusic();
+    }
+
+    let winMusicGain = null;
+    let winMusicNodes = [];
+
+    function stopWinMusic() {
+      if (winMusicGain && audioCtx) {
+        try {
+          const now = audioCtx.currentTime;
+          winMusicGain.gain.cancelScheduledValues(now);
+          winMusicGain.gain.setValueAtTime(Math.max(0.0001, winMusicGain.gain.value), now);
+          winMusicGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+        } catch (e) {}
+      }
+      winMusicNodes.forEach((node) => { try { node.stop(); } catch (e) {} });
+      winMusicNodes = [];
+      winMusicGain = null;
     }
 
     function toggleSound() {
@@ -126,197 +927,431 @@
       if (soundEnabled) {
         initAudio();
         playDogBark(1);
+        if (gameStarted && !over) startTvAudio();
+      } else {
+        stopTvAudio();
       }
     }
 
-    // ЗВУКИ СПАНИЕЛЯ:
-    // 1. Звонкий лай / «Тяв-тяв!»
+    // ===== Игровые события (имена функций сохранены) =====
+    // Лай собаки
     function playDogBark(count = 1) {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
+      // настоящий лай спаниеля «Гав!»
       for (let i = 0; i < count; i++) {
-        const start = now + i * 0.17;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        const filter = audioCtx.createBiquadFilter();
-
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(380, start);
-        osc.frequency.exponentialRampToValueAtTime(720, start + 0.045);
-        osc.frequency.exponentialRampToValueAtTime(250, start + 0.13);
-
-        filter.type = "bandpass";
-        filter.frequency.setValueAtTime(900, start);
-        filter.Q.setValueAtTime(1.4, start);
-
-        gain.gain.setValueAtTime(0.001, start);
-        gain.gain.linearRampToValueAtTime(0.16, start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
-
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(audioCtx.destination);
-
-        osc.start(start);
-        osc.stop(start + 0.15);
+        const st = now + i * 0.18;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const bp = audioCtx.createBiquadFilter();
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(380, st);
+        o.frequency.exponentialRampToValueAtTime(700, st + 0.045);
+        o.frequency.exponentialRampToValueAtTime(260, st + 0.13);
+        bp.type = "bandpass"; bp.frequency.value = 900; bp.Q.value = 1.4;
+        g.gain.setValueAtTime(0.001, st);
+        g.gain.linearRampToValueAtTime(0.16, st + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.14);
+        o.connect(bp); bp.connect(g); g.connect(audioCtx.destination);
+        o.start(st); o.stop(st + 0.15);
       }
     }
 
-    // 2. Тихое принюхивание и сопение спаниеля, когда он чует пирожки
+    // Принюхивание → треск
     function playDogSniff() {
       if (!soundEnabled || !audioCtx) return;
-      const now = audioCtx.currentTime;
-      [0, 0.11].forEach((offset) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(310, now + offset);
-        osc.frequency.exponentialRampToValueAtTime(540, now + offset + 0.06);
-
-        gain.gain.setValueAtTime(0.065, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.075);
-
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now + offset);
-        osc.stop(now + offset + 0.08);
-      });
+      woodCrack(audioCtx.currentTime, 0.5);
     }
 
-    // 3. Тихий нетерпеливый вздох / поскуливание спаниеля (когда замер или поймали)
+    // Скулёж → стон раненого
     function playDogWhine(short = false) {
       if (!soundEnabled || !audioCtx) return;
-      const now = audioCtx.currentTime;
-      const dur = short ? 0.22 : 0.48;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(620, now);
-      osc.frequency.linearRampToValueAtTime(750, now + dur * 0.25);
-      osc.frequency.exponentialRampToValueAtTime(370, now + dur);
-
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(short ? 0.07 : 0.13, now + dur * 0.15);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
+      groan(audioCtx.currentTime, short ? 0.35 : 0.8, short ? 190 : 150, short ? 0.09 : 0.14);
     }
 
-    // 4. Цоканье коготков спаниеля по деревянному полу
+    // Шаги → мягкие шаги по половицам
     function playStep(fast) {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(fast ? 360 : 250, now);
-      osc.frequency.exponentialRampToValueAtTime(90, now + 0.04);
-      gain.gain.setValueAtTime(fast ? 0.085 : 0.055, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.05);
+      // мягкие шаги по деревянному полу (шумовой глухой звук, без тона), изредка скрип половицы
+      noiseBurst(now, 0.06, "lowpass", fast ? 450 : 350, 0.7, fast ? 0.09 : 0.06, 120);
+      if (fast && Math.random() < 0.12) plankCreak(now, 0.4);
     }
 
-    // ЗВУКИ БАБУШКИ:
+    // Храп → гул мотора с кашлем
     function playSnore() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const filter = audioCtx.createBiquadFilter();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(95, now);
-      osc.frequency.linearRampToValueAtTime(68, now + 0.55);
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(220, now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.018, now + 0.18);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.62);
+      tone(now, 0.6, "sawtooth", 62, 48, 0.05, 220);
+      noiseBurst(now + 0.1, 0.4, "lowpass", 300, 0.7, 0.04, 120);
     }
 
+    // Вязание → тихий шорох пряжи (без щелчков спиц)
     function playKnitClick() {
       if (!soundEnabled || !audioCtx) return;
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(1400 + Math.random() * 300, now);
-      osc.frequency.exponentialRampToValueAtTime(400, now + 0.035);
-      gain.gain.setValueAtTime(0.025, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.04);
+      if (Math.random() < 0.5) return;
+      noiseBurst(audioCtx.currentTime, 0.14, "bandpass", 1100, 0.5, 0.018, 600);
     }
 
+    // Пробуждение бабушки → старческое покашливание «кхе-кхе»
     function playWakeUp() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(320, now);
-      osc.frequency.exponentialRampToValueAtTime(520, now + 0.18);
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.23);
+      // два коротких хриплых выдоха: резкий шумовой удар с понижением тембра
+      noiseBurst(now, 0.13, "bandpass", 900, 1.2, 0.09, 450);
+      noiseBurst(now + 0.3, 0.11, "bandpass", 800, 1.2, 0.07, 400);
     }
 
+    // Тревога → сердцебиение
     function playAlertTick(pitchBoost) {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "square";
-      osc.frequency.setValueAtTime(480 + pitchBoost * 2.5, now);
-      gain.gain.setValueAtTime(0.035, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.075);
+      // тревога → учащённое сердцебиение «тук-тук» (низкое, глухое)
+      const v = 0.12 + Math.min(pitchBoost, 100) * 0.0015;
+      tone(now, 0.12, "sine", 75, 45, v);
+      tone(now + 0.16, 0.1, "sine", 70, 42, v * 0.7);
     }
 
+    // Победа (спаниель на столике) → сказочная оркестровая музыка в стиле Диснея:
+    // флейта с вибрато, ксилофон, колокольчики, арфа, хоровые струнные, валторна,
+    // пиццикато-бас и литавры, всё через мягкую концертную реверберацию.
     function playWinFanfare() {
-      if (!soundEnabled || !audioCtx) return;
-      playDogBark(2);
-      const now = audioCtx.currentTime;
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((freq, i) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        const start = now + 0.36 + i * 0.11;
-        osc.type = "triangle";
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+      stopWinMusic();
+
+      const ac = audioCtx;
+      const now = ac.currentTime;
+      const T = (node) => { winMusicNodes.push(node); return node; };
+
+      // Мастер-громкость и реверберация «концертного зала»
+      const master = ac.createGain();
+      master.gain.setValueAtTime(0.9, now);
+      master.connect(ac.destination);
+      winMusicGain = master;
+
+      const irLen = Math.floor(ac.sampleRate * 2.4);
+      const ir = ac.createBuffer(2, irLen, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.8);
+      }
+      const reverb = ac.createConvolver();
+      reverb.buffer = ir;
+      const wet = ac.createGain(); wet.gain.value = 0.3;
+      const dry = ac.createGain(); dry.gain.value = 0.85;
+      const bus = ac.createGain();
+      bus.connect(dry); dry.connect(master);
+      bus.connect(reverb); reverb.connect(wet); wet.connect(master);
+
+      // Универсальный «голос» инструмента
+      function voice(type, freq, start, dur, peak, attack, opts = {}) {
+        const osc = T(ac.createOscillator());
+        osc.type = type;
         osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.09, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(start);
-        osc.stop(start + 0.36);
+        if (opts.detune) osc.detune.setValueAtTime(opts.detune, start);
+        const g = ac.createGain();
+        const a = Math.min(attack, dur * 0.5);
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(peak, start + a);
+        if (opts.sustain) g.gain.setValueAtTime(peak, start + Math.max(a, dur - opts.sustain));
+        g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        let out = osc;
+        if (opts.lp) {
+          const f = ac.createBiquadFilter();
+          f.type = "lowpass"; f.frequency.value = opts.lp;
+          osc.connect(f); out = f;
+        }
+        if (opts.vib) {
+          const lfo = T(ac.createOscillator());
+          const lg = ac.createGain();
+          lfo.frequency.value = 5.3;
+          lg.gain.setValueAtTime(0, start);
+          lg.gain.linearRampToValueAtTime(freq * opts.vib, start + Math.min(0.25, dur));
+          lfo.connect(lg); lg.connect(osc.frequency);
+          lfo.start(start); lfo.stop(start + dur + 0.05);
+        }
+        out.connect(g); g.connect(bus);
+        osc.start(start); osc.stop(start + dur + 0.05);
+      }
+
+      // Инструменты
+      const xylo = (f, t, v = 0.1) => {
+        voice("sine", f, t, 0.32, v, 0.004);
+        voice("sine", f * 3.98, t, 0.08, v * 0.32, 0.002);    // деревянный обертон
+        voice("triangle", f * 2, t, 0.045, v * 0.22, 0.002);  // стук палочки
+      };
+      const glock = (f, t, v = 0.04) => {
+        voice("sine", f * 2, t, 1.1, v, 0.002);
+        voice("sine", f * 5.4, t, 0.25, v * 0.3, 0.002);
+      };
+      const harp = (f, t, dur = 1.3, v = 0.05) => {
+        voice("triangle", f, t, dur, v, 0.006);
+        voice("sine", f * 2, t, dur * 0.5, v * 0.4, 0.004);
+      };
+      const flute = (f, t, dur, v = 0.075) => {
+        voice("sine", f, t, dur + 0.06, v, 0.05, { vib: 0.006, sustain: dur * 0.5 });
+        voice("triangle", f * 2, t, dur + 0.06, v * 0.1, 0.06, { vib: 0.006, sustain: dur * 0.5 });
+      };
+      const strings = (freqs, t, dur, v = 0.022) => {
+        freqs.forEach((f) => [-8, 0, 8].forEach((det) => {
+          voice("sawtooth", f, t, dur + 0.3, v, Math.min(0.3, dur * 0.35), { lp: 1900, detune: det, sustain: dur * 0.6 });
+        }));
+      };
+      const horn = (f, t, dur, v = 0.05) => {
+        voice("sawtooth", f, t, dur + 0.15, v, 0.09, { lp: 750, sustain: dur * 0.6 });
+        voice("sine", f, t, dur + 0.15, v * 0.6, 0.09, { sustain: dur * 0.6 });
+      };
+      const pizz = (f, t, dur = 0.34, v = 0.08) => {
+        voice("triangle", f, t, dur, v, 0.005);
+        voice("sine", f / 2, t, dur * 0.9, v * 0.6, 0.006);
+      };
+      const timpani = (f, t, v = 0.16) => {
+        voice("sine", f, t, 0.9, v, 0.004);
+        voice("sine", f * 1.5, t, 0.3, v * 0.25, 0.004);
+      };
+
+
+      const N = {
+        C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, Ab3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
+        C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, Ab4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
+        C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, Ab5: 830.61, A5: 880.00, Bb5: 932.33, B5: 987.77,
+        C6: 1046.50, D6: 1174.66, Eb6: 1244.51, E6: 1318.51, F6: 1396.91, G6: 1567.98, A6: 1760.00
+      };
+      const beat = 0.3;
+      const t0 = now + 0.4;
+
+      // Вступление: волшебный перелив арфы вверх + искорки колокольчиков
+      [N.C4, N.E4, N.G4, N.C5, N.E5, N.G5, N.C6].forEach((f, i) => harp(f, t0 + i * 0.05, 1.2, 0.045));
+      [N.G5, N.C6, N.E6].forEach((f, i) => glock(f, t0 + 0.3 + i * 0.08, 0.03));
+      strings([N.G3, N.D4, N.G4], t0, 0.55, 0.014); // лёгкая доминанта перед темой
+
+      const m0 = t0 + 0.6; // начало главной темы
+
+      // Главная мелодия (флейта, удвоенная колокольчиками на долгих нотах)
+      const melody = [
+        [0.0, 0.75, N.G5], [0.75, 0.25, N.E5], [1.0, 0.5, N.C5], [1.5, 0.5, N.D5],
+        [2.0, 0.75, N.E5], [2.75, 0.25, N.G5], [3.0, 1.0, N.A5],
+        [4.0, 0.75, N.G5], [4.75, 0.25, N.F5], [5.0, 0.5, N.E5], [5.5, 0.5, N.D5],
+        [6.0, 0.75, N.C5], [6.75, 0.25, N.D5], [7.0, 0.5, N.E5], [7.5, 0.5, N.G5],
+        [8.0, 0.75, N.A5], [8.75, 0.25, N.C6], [9.0, 0.5, N.B5], [9.5, 0.5, N.A5],
+        [10.0, 0.75, N.G5], [10.75, 0.25, N.Fs5], [11.0, 1.0, N.G5],
+        [12.0, 1.0, N.Ab5], [13.0, 0.5, N.G5], [13.5, 0.5, N.Ab5],
+        [14.0, 1.0, N.Bb5], [15.0, 0.5, N.A5], [15.5, 0.5, N.Bb5],
+        [16.0, 3.0, N.C6]
+      ];
+      melody.forEach(([b, d, f]) => {
+        flute(f, m0 + b * beat, d * beat, b === 16.0 ? 0.09 : 0.075);
+        if (d >= 1) glock(f / 2, m0 + b * beat, 0.025);
+      });
+
+      // Ксилофон: игривый контрапункт и пробежки
+      const xyloNotes = [
+        [0.0, N.G6], [0.5, N.E6], [1.0, N.C6], [1.75, N.E6],
+        [2.0, N.G6], [2.5, N.E6], [3.0, N.A6], [3.25, N.G6], [3.5, N.E6], [3.75, N.D6],
+        [4.0, N.C6], [4.25, N.D6], [4.5, N.E6], [4.75, N.F6],
+        [5.0, N.E6], [5.5, N.D6], [6.0, N.C6], [6.5, N.G5],
+        [7.0, N.C6], [7.25, N.D6], [7.5, N.E6], [7.75, N.G6],
+        [8.0, N.A6], [8.5, N.F6], [9.0, N.C6], [9.5, N.A5],
+        [10.0, N.D6], [10.25, N.E6], [10.5, N.Fs5 * 2], [10.75, N.A6],
+        [11.0, N.G6], [11.25, N.F6], [11.5, N.E6], [11.75, N.D6],
+        [12.0, N.Eb6], [12.5, N.C6], [13.0, N.Ab5], [13.5, N.C6],
+        [14.0, N.F6], [14.5, N.D6], [15.0, N.Bb5], [15.25, N.C6], [15.5, N.D6], [15.75, N.F6],
+        [16.0, N.G6], [16.25, N.E6], [16.5, N.C6], [16.75, N.E6], [17.0, N.G6], [17.5, N.C6 * 2]
+      ];
+      xyloNotes.forEach(([b, f]) => xylo(f / 2, m0 + b * beat, 0.085));
+
+      // Струнные аккорды + валторна поёт среднюю ноту аккорда
+      const chords = [
+        [0.0, 2.0, [N.C4, N.E4, N.G4, N.B4]],
+        [2.0, 2.0, [N.A3, N.E4, N.A4, N.C5]],
+        [4.0, 2.0, [N.D4, N.F4, N.A4, N.C5]],
+        [6.0, 2.0, [N.G3, N.D4, N.G4, N.B4]],
+        [8.0, 2.0, [N.F4, N.A4, N.C5, N.E5]],
+        [10.0, 1.0, [N.D4, N.Fs4, N.A4, N.C5]],
+        [11.0, 1.0, [N.G4, N.B4, N.D5, N.F5]],
+        [12.0, 2.0, [N.Ab4, N.C5, N.Eb5, N.G5]],
+        [14.0, 2.0, [N.Bb4, N.D5, N.F5, N.Ab5]],
+        [16.0, 3.4, [N.C4, N.E4, N.G4, N.C5, N.E5]]
+      ];
+      chords.forEach(([b, d, fr]) => {
+        const fin = b === 16.0;
+        strings(fr, m0 + b * beat, d * beat, fin ? 0.026 : 0.02);
+        horn(fr[1] / 2, m0 + b * beat, d * beat, fin ? 0.06 : 0.04);
+      });
+
+      // Шагающий пиццикато-бас
+      const bassLine = [
+        [0.0, N.C3], [1.0, N.G3], [2.0, N.A3], [3.0, N.E3],
+        [4.0, N.D3], [5.0, N.A3], [6.0, N.G3], [7.0, N.B3],
+        [8.0, N.F3], [9.0, N.C3], [10.0, N.D3], [11.0, N.G3],
+        [12.0, N.Ab3], [13.0, N.Eb4 * 0.5], [14.0, N.Bb3], [15.0, N.F3],
+        [16.0, N.C3]
+      ];
+      bassLine.forEach(([b, f]) => pizz(f, m0 + b * beat, b === 16.0 ? 1.5 : 0.34, b === 16.0 ? 0.1 : 0.075));
+
+      // Литавры: подводка к финалу и торжественный удар
+      [14.5, 15.0, 15.25, 15.5, 15.75].forEach((b) => timpani(N.G3 / 2, m0 + b * beat, 0.1));
+      timpani(N.C3 / 2, m0 + 16.0 * beat, 0.2);
+
+      // Финальный звёздный перелив арфы и колокольчиков
+      [N.C5, N.E5, N.G5, N.B5, N.C6, N.E6, N.G6].forEach((f, i) => {
+        harp(f, m0 + 16.3 * beat + i * 0.06, 1.4, 0.05);
+        if (i % 2 === 0) glock(f, m0 + 16.5 * beat + i * 0.06, 0.02);
       });
     }
 
+    // GAME OVER → грустный тромбон «ва-ва-ва-ваааа»
+    function playGameOver() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime + 0.1;
+      [233.08, 220, 207.65, 196].forEach((fr, i) => {
+        const st = now + i * 0.42;
+        const dur = i === 3 ? 1.3 : 0.38;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const lp = audioCtx.createBiquadFilter();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(fr * 1.02, st);
+        osc.frequency.linearRampToValueAtTime(fr, st + 0.08);
+        if (i === 3) {
+          const vib = audioCtx.createOscillator();
+          const vg = audioCtx.createGain();
+          vib.frequency.value = 5.5; vg.gain.value = fr * 0.025;
+          vib.connect(vg); vg.connect(osc.frequency);
+          vib.start(st + 0.25); vib.stop(st + dur);
+          osc.frequency.linearRampToValueAtTime(fr * 0.94, st + dur);
+        }
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(500, st);
+        lp.frequency.linearRampToValueAtTime(1400, st + 0.1);
+        lp.frequency.linearRampToValueAtTime(600, st + dur);
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(0.14, st + 0.05);
+        g.gain.setValueAtTime(0.12, st + dur * 0.7);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+        osc.connect(lp); lp.connect(g); g.connect(audioCtx.destination);
+        osc.start(st); osc.stop(st + dur + 0.05);
+      });
+    }
+
+    // Кошка → визг шин и злой выкрик
+    function playCatHiss() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      tireScreech(now, 0.4, 0.9);
+      shout(now + 0.05, 0.3, 420, 0.06);
+    }
+
+    // Робот-пылесос → столкновение: удар, треск, гудок
+    function playRobotZap() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      punch(now, 0.9);
+      woodCrack(now + 0.04, 0.7);
+      carHorn(now + 0.15, 0.5);
+    }
+
+    // Собака шлёпнулась плашмя на пол после пылесоса
+    function playSplat() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      bodyFall(now, 0.8);
+      noiseBurst(now, 0.12, "lowpass", 600, 0.7, 0.2, 150); // шлепок
+      playDogWhine(true);
+    }
+
+    // Хруст косточки → треск
+    function playBoneCrunch() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      woodCrack(now, 0.8);
+      woodCrack(now + 0.11, 0.6);
+    }
+
+    // Бабушка поймала собаку → грозит спицей: три чётких постукивания «цок-цок-цок» (без криков)
+    function playGrandmaScold() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        noiseBurst(now + i * 0.22, 0.04, "bandpass", 1400, 0.8, 0.05, 600);
+      }
+    }
+
     // ================= ИГРОВАЯ ЛОГИКА =================
-    let dog, grandma, time, over, win, jump, suspicion, returningToMat, wasHiding, gameStarted;
+    // Раскладка косточек по уровням.
+    // Уровень 1: косточки лежат прямо на пути собаки.
+    // Уровень 2: первые косточки лежат в стороне от прямого пути (собака идёт примерно по y=472,
+    // а косточка засчитывается ближе 38 px), поэтому за каждой нужно специально свернуть вверх или вниз.
+    const LEVEL_BONES = {
+      1: [
+        { x: 360, y: 495 }, // первая половина большого ковра
+        { x: 480, y: 495 }, // центр большого ковра, чуть левее точки отступления (540)
+        { x: 765, y: 472 }, // на ковре в районе передней ножки бабушкиного кресла
+        { x: 345, y: 446 }, // на полу сверху-слева от ковра (в поле зрения бабушки)
+        { x: 745, y: 540 }  // на полу снизу-справа от ковра (в поле зрения бабушки)
+      ],
+      2: [
+        { x: 300, y: 522 }, // у нижнего края ковра, слева: нужно спуститься вниз (↓)
+        { x: 470, y: 524 }, // у нижнего края ковра, ближе к центру: снова вниз (↓)
+        { x: 765, y: 472 }, // как на уровне 1
+        { x: 345, y: 430 }, // на полу у дальней стены: нужно подняться вверх (↑)
+        { x: 745, y: 540 }  // как на уровне 1
+      ]
+    };
+    // Уровень 3: косточки как на уровне 2, но та, что была у самой серой кошки (470, 524),
+    // чуть отодвинута вправо (на 22 px), чтобы её было легче забрать, не задев кошку
+    LEVEL_BONES[3] = LEVEL_BONES[2].map((b, i) => i === 1 ? { x: 492, y: 524 } : b);
+    const MAX_LEVEL = 3;
+    // Сколько косточек нужно собрать на уровне, чтобы открылся следующий: на уровень 2 — 3, на уровень 3 — 4
+    const BONES_TO_ADVANCE = { 1: 3, 2: 4 };
+    function bonesCollected() { return boneEaten ? boneEaten.filter(Boolean).length : 0; }
+    function bonesNeeded() { return BONES_TO_ADVANCE[level] || 0; }
+    function canAdvance() { return level < MAX_LEVEL && bonesCollected() >= bonesNeeded(); }
+    let level = 1;
+    // Уровни 2 и 3 сложнее: робот-пылесос ездит быстрее, бабушка спит короче (просыпается чаще)
+    function robotSpeed() { return level >= 2 ? 0.0056 : 0.0045; }
+    function grandmaSleepFrames() { return level >= 2 ? 195 + Math.random() * 60 : 250 + Math.random() * 70; }
+    // Уровень 3: вторая (серая) кошка сидит у нижнего края ковра слева — обходить её нужно СВЕРХУ (↑).
+    // Рисуется той же функцией, что и рыжая, со сдвигом от рыжей кошки (696, 454).
+    const CAT2 = { x: 430, y: 515 };
+    const CAT2_DX = CAT2.x - 696, CAT2_DY = CAT2.y - 454;
+    let cat2AngryTimer = 0;
+    let lastCatHit = 1;           // какая кошка напугала собаку: 1 — рыжая, 2 — серая
+    let rugRetreat = { x: 540, y: 495 }; // куда отступает собака после встречи с кошкой
+    let BONE_POSITIONS = LEVEL_BONES[1];
+
+    let dog, grandma, time, animTime, over, win, jump, suspicion, returningToMat, wasHiding, gameStarted;
+    // Спаниель на столике празднует 7 секунд, потом замирает
+    const WIN_DANCE_FRAMES = 7 * 60;
+    let winAt = 0;
+    // Столкновение с роботом: подброс (ROBOT_TOSS кадров), затем распластался на полу, затем летит задом на коврик
+    const ROBOT_SHOCK_FRAMES = 80;
+    const ROBOT_TOSS = 26;
+    const WIN_GRAB_FRAMES = 50;   // ~0,8 с: тянется к тарелке и хватает пирожок, дальше танец
+    function winElapsed() { return animTime - winAt; }
+    function pieGrabbed() { return win && winElapsed() >= WIN_GRAB_FRAMES; }
+    // GAME OVER после трёх принудительных возвращений на коврик (бабушка или робот)
+    const MAX_FORCED_RETURNS = 3;
+    let forcedReturns = 0;
+    let gameOver = false;
+    // Взгляд-радар: если спаниель подполз совсем близко, бабушка оборачивается и смотрит долго
+    const RADAR_NEAR_DIST = 190;
+    const RADAR_LOOK_FRAMES = 150;      // минимум 2,5 с (+ до 0,7 с случайно)
+    const RADAR_COOLDOWN_FRAMES = 240;  // 4 с передышки, чтобы радар не включался сразу снова
+    let radarCooldownUntil = 0;
+    let gameOverReason = "";               // "mat" — три возвращения, "time" — вышло время
+    const TIME_LIMIT_FRAMES = 3 * 60 * 60;  // 3 минуты (60 кадров в секунду)
+    function isWinDanceOver() {
+      return win && animTime - winAt >= WIN_DANCE_FRAMES;
+    }
     let robotVacuum, rugPauseUntil, wasOnStartMat, frozenByGrandma, scaredByRobot, returningToRug;
+    let catShockTimer, catAngryTimer, robotShockTimer, boneEatTimer, grandmaCatchTimer, grandmaScoldTimer, restingSadOnMat, returnReason, particles;
     let boneEaten, score, bestScore, bestTime;
     let keys = {};
+    animTime = 0;
+    particles = [];
 
     try {
       bestScore = Number(localStorage.getItem("spanielBestScore") || 0);
@@ -334,17 +1369,27 @@
     }
 
     function restart() {
+      stopWinMusic();
+      stopTvAudio();
+      unmuteSfx();
       gameStarted = false;
       document.getElementById("startButton").textContent = "Начать игру";
+      document.getElementById("levelButton").style.display = "none";
+      BONE_POSITIONS = LEVEL_BONES[level];
       dog = { x: 88, y: 472, hiding: false, running: false, dir: 1, moving: false };
       grandma = {
         state: "sleep",
         timer: 0,
-        nextSwitch: 250 + Math.random() * 70
+        nextSwitch: grandmaSleepFrames()
       };
       time = 0;
       over = false;
       win = false;
+      winAt = 0;
+      forcedReturns = 0;
+      gameOver = false;
+      gameOverReason = "";
+      radarCooldownUntil = 0;
       jump = 0;
       suspicion = 0;
       returningToMat = false;
@@ -352,22 +1397,173 @@
       wasHiding = false;
       robotVacuum = { x: 679, y: 492, angle: 0 };
       rugPauseUntil = 0;
-      // Стартуем уже "на коврике", чтобы не срабатывать стартовой паузе в 5 секунд.
       wasOnStartMat = true;
       frozenByGrandma = false;
       scaredByRobot = false;
-      boneEaten = [false, false];
+      catShockTimer = 0;
+      catAngryTimer = 0;
+      cat2AngryTimer = 0;
+      lastCatHit = 1;
+      rugRetreat = { x: 540, y: 495 };
+      robotShockTimer = 0;
+      boneEatTimer = 0;
+      grandmaCatchTimer = 0;
+      grandmaScoldTimer = 0;
+      restingSadOnMat = false;
+      returnReason = "";
+      particles = [];
+      boneEaten = BONE_POSITIONS.map(() => false);
       score = 0;
-      msg.textContent = "Тише! Бабушка дремлет. Доберись до ароматных пирожков на столе!";
+      msg.textContent = level === 3
+        ? "Уровень 3! На ковре появилась серая кошка — обходи её сверху (↑). А рыжая по-прежнему у пальмы! 🐈‍⬛🐈"
+        : level === 2
+        ? "Уровень 2! Косточки спрятаны в стороне — собери хотя бы 4, чтобы открыть уровень 3. 🦴"
+        : "Тише! Бабушка дремлет. Доберись до пирожков и собери хотя бы 3 косточки — тогда откроется уровень 2!";
+    }
+
+    // Переход на другой уровень: кнопка появляется после победы
+    function startLevel(n) {
+      level = n;
+      startGame();
+    }
+
+    // Система мультяшных частиц (пыль, звёздочки, сердечки, крошки, искры, всплывающий текст)
+    function spawnParticle(p) {
+      particles.push(Object.assign({
+        x: 0, y: 0, vx: 0, vy: 0,
+        life: 35, maxLife: 35,
+        size: 6, color: "#ffd166",
+        kind: "dust", text: "", rot: 0, vrot: 0
+      }, p));
+    }
+
+    function spawnBoneBurst(x, y) {
+      spawnParticle({ x, y: y - 24, vx: 0, vy: -1.2, life: 52, maxLife: 52, kind: "text", text: "+10 🦴", color: "#8c4a1c", size: 16 });
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+        spawnParticle({
+          x, y: y - 10,
+          vx: Math.cos(ang) * (1.8 + Math.random() * 1.4),
+          vy: Math.sin(ang) * (1.4 + Math.random() * 1.2) - 1.2,
+          life: 32 + Math.random() * 12, maxLife: 44,
+          kind: i % 2 === 0 ? "sparkle" : "crumb",
+          color: i % 2 === 0 ? "#ffd84d" : "#f4e2bd",
+          size: 4 + Math.random() * 3
+        });
+      }
+      spawnParticle({ x: x + 12, y: y - 26, vx: 0.4, vy: -1.1, life: 48, maxLife: 48, kind: "heart", color: "#ff5c8a", size: 9 });
+    }
+
+    function spawnDustPuff(x, y, dirSign) {
+      spawnParticle({
+        x: x + dirSign * 14,
+        y: y + 18 + (Math.random() - 0.5) * 6,
+        vx: dirSign * (0.8 + Math.random() * 1.1),
+        vy: -0.4 - Math.random() * 0.6,
+        life: 24, maxLife: 24,
+        kind: "dust",
+        color: "rgba(255, 248, 236, 0.85)",
+        size: 6 + Math.random() * 5
+      });
+    }
+
+    function spawnRobotSparks(x, y) {
+      for (let i = 0; i < 10; i++) {
+        const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.2;
+        spawnParticle({
+          x, y: y - 10,
+          vx: Math.cos(ang) * (2.5 + Math.random() * 2.2),
+          vy: Math.sin(ang) * (2.2 + Math.random() * 1.8) - 1.4,
+          life: 26 + Math.random() * 10, maxLife: 36,
+          kind: "sparkle",
+          color: i % 2 === 0 ? "#5ce1e6" : "#ffe047",
+          size: 5 + Math.random() * 3
+        });
+      }
+    }
+
+    function updateParticles() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.kind === "crumb") p.vy += 0.14;
+        if (p.kind === "dust") p.size += 0.25;
+        p.rot += p.vrot;
+        p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    function drawStarShape(x, y, r, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const outer = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+        const inner = outer + Math.PI / 5;
+        ctx.lineTo(Math.cos(outer) * r, Math.sin(outer) * r);
+        ctx.lineTo(Math.cos(inner) * r * 0.45, Math.sin(inner) * r * 0.45);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHeartShape(x, y, size, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.35);
+      ctx.bezierCurveTo(-size, -size * 0.4, -size * 0.55, -size * 1.15, 0, -size * 0.45);
+      ctx.bezierCurveTo(size * 0.55, -size * 1.15, size, -size * 0.4, 0, size * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      particles.forEach(p => {
+        const alpha = Math.max(0, Math.min(1, p.life / (p.maxLife * 0.45)));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (p.kind === "dust") {
+          circle(p.x, p.y, p.size, p.color);
+        } else if (p.kind === "crumb") {
+          circle(p.x, p.y, p.size * 0.65, p.color);
+        } else if (p.kind === "sparkle") {
+          drawStarShape(p.x, p.y, p.size, p.color);
+        } else if (p.kind === "heart") {
+          drawHeartShape(p.x, p.y, p.size, p.color);
+        } else if (p.kind === "note") {
+          ctx.fillStyle = p.color;
+          ctx.font = `bold ${Math.round(p.size)}px Georgia`;
+          ctx.fillText(p.text || "♪", p.x, p.y);
+        } else if (p.kind === "text") {
+          ctx.font = `bold ${p.size}px Georgia`;
+          ctx.textAlign = "center";
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#fff8e8";
+          ctx.strokeText(p.text, p.x, p.y);
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, p.x, p.y);
+          ctx.textAlign = "left";
+        }
+        ctx.restore();
+      });
     }
     function startGame() {
       restart();
       gameStarted = true;
       document.getElementById("startButton").textContent = "Начать заново ↻";
+      if (soundEnabled) {
+        initAudio();
+        startTvAudio();
+      }
     }
 
-    // При первом открытии игры запускаем её автоматически.
-    // При следующих посещениях игрок начинает игру кнопкой.
     let firstLaunch = false;
     try {
       firstLaunch = localStorage.getItem("spanielGameOpened") !== "yes";
@@ -424,31 +1620,835 @@
       ctx.fill();
     }
 
-    // Тёмно-коричневый коврик с узором и отпечатком лапки (без надписи!)
+    // Предварительно отрисованный паркетный пол «ёлочкой» (английская ёлочка, как на фото)
+    const parquetCanvas = document.createElement("canvas");
+    parquetCanvas.width = 1060;
+    parquetCanvas.height = 145;
+    (function buildHerringboneParquet() {
+      const pctx = parquetCanvas.getContext("2d");
+      pctx.fillStyle = "#cca06e";
+      pctx.fillRect(0, 0, 1060, 145);
+
+      const w = 13;       // ширина плашки
+      const k = 3;        // соотношение сторон 3:1
+      const L = w * k;    // длина плашки
+      const tones = [
+        "#d1a572", "#cca06e", "#d8ae7c", "#c89a67",
+        "#cfa26f", "#caa06c", "#d4a875", "#c59764"
+      ];
+
+      function drawPlank(x, y, pw, ph, seed, horizontal) {
+        const tone = tones[Math.abs(seed) % tones.length];
+        pctx.fillStyle = tone;
+        pctx.fillRect(x, y, pw, ph);
+
+        // Древесные волокна вдоль длины плашки
+        pctx.strokeStyle = "rgba(102, 62, 26, 0.18)";
+        pctx.lineWidth = 0.85;
+        if (horizontal) {
+          pctx.beginPath();
+          pctx.moveTo(x + 2, y + ph * 0.28);
+          pctx.quadraticCurveTo(x + pw * 0.5, y + ph * 0.22, x + pw - 2, y + ph * 0.32);
+          pctx.moveTo(x + 2, y + ph * 0.68);
+          pctx.quadraticCurveTo(x + pw * 0.5, y + ph * 0.76, x + pw - 2, y + ph * 0.64);
+          pctx.stroke();
+        } else {
+          pctx.beginPath();
+          pctx.moveTo(x + pw * 0.28, y + 2);
+          pctx.quadraticCurveTo(x + pw * 0.22, y + ph * 0.5, x + pw * 0.32, y + ph - 2);
+          pctx.moveTo(x + pw * 0.68, y + 2);
+          pctx.quadraticCurveTo(x + pw * 0.76, y + ph * 0.5, x + pw * 0.64, y + ph - 2);
+          pctx.stroke();
+        }
+
+        // Тонкий стык плашек
+        pctx.strokeStyle = "rgba(86, 52, 22, 0.48)";
+        pctx.lineWidth = 0.9;
+        pctx.strokeRect(x + 0.4, y + 0.4, pw - 0.8, ph - 0.8);
+      }
+
+      pctx.save();
+      // Лёгкая перспектива пола + поворот на 45° для классической «ёлочки»
+      pctx.translate(530, 72);
+      pctx.scale(1, 0.76);
+      pctx.rotate(Math.PI / 4);
+
+      // Бесшовная решётка для ёлочки: e1 = (1, 1), e2 = (k, -k)
+      for (let i = -36; i <= 36; i++) {
+        for (let j = -14; j <= 14; j++) {
+          const u = (i + j * k) * w;
+          const v = (i - j * k) * w;
+          // Быстрая отсечка за пределами видимой области
+          if (u < -660 || u > 660 || v < -660 || v > 660) continue;
+          const seedH = i * 7 + j * 13 + 101;
+          const seedV = i * 11 + j * 17 + 203;
+          drawPlank(u, v, L, w, seedH, true);
+          drawPlank(u, v + w, w, L, seedV, false);
+        }
+      }
+      pctx.restore();
+    })();
+
+    function drawParquetFloor() {
+      ctx.drawImage(parquetCanvas, 0, 415);
+    }
+
+    // Стул под подоконником с перекинутой через спинку и сиденье тканью
+    function drawChairWithCloth() {
+      // Задняя спинка стула
+      rect(220, 304, 11, 142, "#764a2d");
+      rect(294, 304, 11, 142, "#764a2d");
+      rect(220, 306, 85, 13, "#8b5837");
+      rect(231, 328, 63, 9, "#8b5837");
+
+      // Передние ножки и поперечная перекладина
+      rect(218, 376, 10, 70, "#6d4328");
+      rect(296, 376, 10, 70, "#6d4328");
+      rect(228, 418, 68, 7, "#653d24");
+
+      // Сиденье стула
+      ctx.fillStyle = "#a36c46";
+      ctx.beginPath();
+      ctx.roundRect(212, 364, 100, 14, 4);
+      ctx.fill();
+      ctx.strokeStyle = "#6c4328";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Ткань (плед), небрежно перекинутая через спинку и свисающая с сиденья
+      ctx.fillStyle = "#c86d51";
+      ctx.beginPath();
+      ctx.moveTo(234, 304);
+      ctx.lineTo(291, 304);
+      ctx.lineTo(296, 364);
+      ctx.lineTo(302, 444);
+      ctx.quadraticCurveTo(286, 448, 270, 443);
+      ctx.quadraticCurveTo(250, 448, 224, 444);
+      ctx.lineTo(226, 366);
+      ctx.closePath();
+      ctx.fill();
+
+      // Мягкие складки ткани
+      ctx.strokeStyle = "#a85239";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(246, 310); ctx.quadraticCurveTo(242, 376, 244, 442);
+      ctx.moveTo(276, 310); ctx.quadraticCurveTo(282, 378, 280, 442);
+      ctx.stroke();
+      ctx.strokeStyle = "#dd8569";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(260, 312); ctx.quadraticCurveTo(258, 376, 261, 440);
+      ctx.stroke();
+    }
+
+    // Второе кресло — того же цвета, что и бабушкино, с круглой бежевой подушкой
+    function drawSecondArmchair() {
+      // Спинка, сиденье и подлокотники в цвете бабушкиного кресла
+      rect(385, 310, 130, 118, "#8f6557");
+      rect(375, 350, 150, 78, "#aa7968");
+      rect(375, 342, 24, 86, "#7b5447");
+      rect(501, 342, 24, 86, "#7b5447");
+
+      // Круглая бежевая подушка (увеличенного размера)
+      ctx.save();
+      ctx.fillStyle = "#e8d5b7";
+      ctx.beginPath();
+      ctx.arc(444, 342, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#c7ae89";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      // Аккуратная декоративная пуговка и лёгкие складки в центре подушки
+      ctx.strokeStyle = "rgba(181, 152, 113, 0.55)";
+      ctx.lineWidth = 1.4;
+      for (let a = 0; a < 6; a++) {
+        const ang = (a * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(444 + Math.cos(ang) * 5, 342 + Math.sin(ang) * 5);
+        ctx.lineTo(444 + Math.cos(ang) * 20, 342 + Math.sin(ang) * 20);
+        ctx.stroke();
+      }
+      circle(444, 342, 4, "#c2a57c");
+      ctx.restore();
+
+      // Ножки в цвет бабушкиного кресла
+      rect(385, 428, 14, 24, "#674b3e");
+      rect(501, 428, 14, 24, "#674b3e");
+    }
+
+    // Полупрозрачная белая тюль на окне (висит за основными шторами)
+    function drawWindowTulle() {
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 253, 248, 0.36)";
+      ctx.beginPath();
+      ctx.moveTo(36, 36);
+      ctx.lineTo(294, 36);
+      ctx.lineTo(294, 392);
+      for (let tx = 294; tx > 36; tx -= 18) {
+        ctx.quadraticCurveTo(tx - 9, 399, tx - 18, 392);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Лёгкие полупрозрачные вертикальные складки тюля
+      for (let fx = 48; fx <= 284; fx += 14) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(fx, 38);
+        ctx.bezierCurveTo(fx - 2, 150, fx + 2, 275, fx, 392);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(205, 212, 220, 0.2)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(fx + 5, 38);
+        ctx.bezierCurveTo(fx + 3, 150, fx + 7, 275, fx + 5, 392);
+        ctx.stroke();
+      }
+
+      // Нежная кайма по низу тюля
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.58)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(36, 392);
+      for (let tx = 36; tx < 294; tx += 18) {
+        ctx.quadraticCurveTo(tx + 9, 399, tx + 18, 392);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Отрисовка одной шторы (левая или правая)
+    function drawSingleCurtainPanel(panel) {
+      ctx.save();
+      ctx.fillStyle = '#d8c3a2';
+      ctx.beginPath();
+      ctx.moveTo(panel.x, 36);
+      ctx.quadraticCurveTo(panel.x + 6, 68, panel.x + 4, 108);
+      ctx.lineTo(panel.x + 7, 401);
+      ctx.quadraticCurveTo(panel.x + panel.w / 2, 412, panel.x + panel.w - 7, 401);
+      ctx.lineTo(panel.x + panel.w - 4, 108);
+      ctx.quadraticCurveTo(panel.x + panel.w - 6, 68, panel.x + panel.w, 36);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ad9879';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Мягкие вертикальные складки
+      ctx.strokeStyle = '#eee2ce';
+      ctx.lineWidth = 3;
+      for (let fold = 0; fold < 5; fold++) {
+        const fx = panel.x + 11 + fold * 12.5;
+        ctx.beginPath();
+        ctx.moveTo(fx, 46);
+        ctx.bezierCurveTo(fx - 3, 150, fx + 3, 300, fx, 402);
+        ctx.stroke();
+      }
+
+      // Аккуратный подхват (опущен ниже, ближе к уровню подоконника)
+      ctx.strokeStyle = '#b69b75';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(panel.x + 3, 252);
+      ctx.quadraticCurveTo(panel.x + panel.w / 2, 262, panel.x + panel.w - 3, 252);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCurtainRod() {
+      rect(10, 29, 312, 7, '#765039');
+      circle(10, 32, 6, '#c49a67');
+      circle(322, 32, 6, '#c49a67');
+    }
+
+    // Большая картина с хвойным лесом на заднем плане (без солнца)
+    function drawForestPainting() {
+      const px = 372, py = 56, pw = 200, ph = 136;
+      rect(px, py, pw, ph, "#7d4f32");
+      ctx.strokeStyle = "#5a361f";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+      ctx.strokeStyle = "#b58359";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 6, py + 6, pw - 12, ph - 12);
+
+      const ix = px + 10, iy = py + 10, iw = pw - 20, ih = ph - 20;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ix, iy, iw, ih);
+      ctx.clip();
+
+      const skyGrad = ctx.createLinearGradient(0, iy, 0, iy + ih * 0.58);
+      skyGrad.addColorStop(0, "#b9ced6");
+      skyGrad.addColorStop(1, "#e5ece9");
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(ix, iy, iw, ih * 0.62);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.beginPath();
+      ctx.ellipse(ix + 46, iy + 22, 26, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(ix + 132, iy + 18, 32, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#6c877c";
+      ctx.beginPath();
+      ctx.moveTo(ix, iy + 70);
+      for (let tx = ix; tx <= ix + iw + 10; tx += 11) {
+        const peak = 46 + ((tx * 17) % 13);
+        ctx.lineTo(tx - 5, iy + 64);
+        ctx.lineTo(tx, iy + peak);
+        ctx.lineTo(tx + 5, iy + 64);
+      }
+      ctx.lineTo(ix + iw, iy + 78);
+      ctx.lineTo(ix, iy + 78);
+      ctx.closePath();
+      ctx.fill();
+
+      const drawPine = (cx, baseY, h, w, color) => {
+        ctx.fillStyle = color;
+        for (let layer = 0; layer < 3; layer++) {
+          const ly = baseY - h * (0.25 + layer * 0.25);
+          const lw = w * (1 - layer * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(cx, ly - h * 0.34);
+          ctx.lineTo(cx - lw, ly + h * 0.12);
+          ctx.lineTo(cx + lw, ly + h * 0.12);
+          ctx.closePath();
+          ctx.fill();
+        }
+      };
+
+      const bgPines = [
+        [ix + 14, iy + 74, 34, 11, "#3f604e"],
+        [ix + 34, iy + 73, 38, 12, "#355444"],
+        [ix + 56, iy + 75, 30, 10, "#456854"],
+        [ix + 78, iy + 74, 36, 11, "#355444"],
+        [ix + 102, iy + 75, 32, 10, "#3f604e"],
+        [ix + 124, iy + 73, 39, 12, "#2f4d3e"],
+        [ix + 146, iy + 74, 34, 11, "#3f604e"],
+        [ix + 168, iy + 75, 37, 12, "#355444"]
+      ];
+      bgPines.forEach(p => drawPine(p[0], p[1], p[2], p[3], p[4]));
+
+      ctx.fillStyle = "rgba(229, 236, 233, 0.28)";
+      ctx.fillRect(ix, iy + 65, iw, 12);
+
+      const meadowGrad = ctx.createLinearGradient(0, iy + 72, 0, iy + ih);
+      meadowGrad.addColorStop(0, "#7b9b68");
+      meadowGrad.addColorStop(1, "#5c7d4d");
+      ctx.fillStyle = meadowGrad;
+      ctx.fillRect(ix, iy + 72, iw, ih - 72);
+
+      ctx.fillStyle = "#b8a684";
+      ctx.beginPath();
+      ctx.moveTo(ix + 76, iy + ih);
+      ctx.quadraticCurveTo(ix + 96, iy + 96, ix + 86, iy + 72);
+      ctx.lineTo(ix + 92, iy + 72);
+      ctx.quadraticCurveTo(ix + 108, iy + 96, ix + 104, iy + ih);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Группа из 5 семейных фотографий бабушки в рамках над телевизором
+    function drawFamilyPhotos() {
+      const frames = [
+        { x: 618, y: 100, w: 46, h: 56, type: "couple", bg: "#e7d8c1" },
+        { x: 672, y: 92,  w: 58, h: 46, type: "family", bg: "#e2d4be" },
+        { x: 738, y: 96,  w: 48, h: 58, type: "child",  bg: "#eadcc6" },
+        { x: 632, y: 164, w: 56, h: 44, type: "dog",    bg: "#e5d7c0" },
+        { x: 696, y: 148, w: 48, h: 58, type: "grand",  bg: "#dfd0b8" }
+      ];
+
+      frames.forEach(f => {
+        ctx.fillStyle = "rgba(89, 64, 46, 0.16)";
+        ctx.fillRect(f.x + 3, f.y + 3, f.w, f.h);
+
+        rect(f.x, f.y, f.w, f.h, "#6f4930");
+        rect(f.x + 4, f.y + 4, f.w - 8, f.h - 8, "#f7efe1");
+        const ix = f.x + 7, iy = f.y + 7, iw = f.w - 14, ih = f.h - 14;
+        rect(ix, iy, iw, ih, f.bg);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(ix, iy, iw, ih);
+        ctx.clip();
+
+        if (f.type === "couple") {
+          ctx.fillStyle = "#6c5749";
+          ctx.beginPath(); ctx.ellipse(ix + 10, iy + ih + 2, 10, 15, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#7b8d84";
+          ctx.beginPath(); ctx.ellipse(ix + 23, iy + ih + 2, 9, 14, 0, 0, Math.PI * 2); ctx.fill();
+          circle(ix + 10, iy + 16, 6, "#d9b08e");
+          circle(ix + 23, iy + 18, 5.5, "#e0b796");
+          ctx.fillStyle = "#cfcbc2";
+          ctx.beginPath(); ctx.arc(ix + 23, iy + 16, 6, Math.PI, Math.PI * 2); ctx.fill();
+        } else if (f.type === "family") {
+          ctx.fillStyle = "#5b6d75";
+          ctx.beginPath(); ctx.ellipse(ix + 11, iy + ih + 1, 8, 12, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#9c6d63";
+          ctx.beginPath(); ctx.ellipse(ix + 33, iy + ih + 1, 8, 12, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#c9965b";
+          ctx.beginPath(); ctx.ellipse(ix + 22, iy + ih + 3, 6, 9, 0, 0, Math.PI * 2); ctx.fill();
+          circle(ix + 11, iy + 12, 5, "#d8ae8c");
+          circle(ix + 33, iy + 13, 5, "#e2b997");
+          circle(ix + 22, iy + 18, 4.2, "#e7c0a0");
+        } else if (f.type === "child") {
+          ctx.fillStyle = "#7a8ea3";
+          ctx.beginPath(); ctx.ellipse(ix + iw / 2, iy + ih + 2, 12, 16, 0, 0, Math.PI * 2); ctx.fill();
+          circle(ix + iw / 2, iy + 18, 7.5, "#e5bc9a");
+          ctx.fillStyle = "#8a5a36";
+          ctx.beginPath(); ctx.arc(ix + iw / 2, iy + 16, 8, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
+        } else if (f.type === "dog") {
+          rect(ix, iy + ih - 10, iw, 10, "#91a67e");
+          ctx.fillStyle = "#7d5b49";
+          ctx.beginPath(); ctx.ellipse(ix + 14, iy + ih - 2, 8, 10, 0, 0, Math.PI * 2); ctx.fill();
+          circle(ix + 14, iy + 12, 5, "#dfba98");
+          ctx.fillStyle = "#3a2e28";
+          ctx.beginPath(); ctx.ellipse(ix + 30, iy + ih - 6, 6, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+          circle(ix + 34, iy + ih - 10, 3.5, "#3a2e28");
+        } else {
+          ctx.fillStyle = "#6e7c74";
+          ctx.beginPath(); ctx.ellipse(ix + iw / 2, iy + ih + 2, 12, 17, 0, 0, Math.PI * 2); ctx.fill();
+          circle(ix + iw / 2, iy + 18, 7, "#dfb896");
+          ctx.fillStyle = "#d8d0c0";
+          ctx.beginPath(); ctx.arc(ix + iw / 2, iy + 16, 7.8, Math.PI * 0.85, Math.PI * 2.15); ctx.fill();
+          circle(ix + iw / 2, iy + 9, 4, "#d8d0c0");
+        }
+        ctx.restore();
+      });
+    }
+
+    // Горшочки на подоконнике: круглый горшок с фиалками и горшок с фикусом
+    function drawWindowsillPots() {
+      const vx = 132, vy = 248;
+      ctx.fillStyle = "#c4754e";
+      ctx.beginPath();
+      ctx.ellipse(vx, vy - 11, 15, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#b0633f";
+      ctx.beginPath();
+      ctx.roundRect(vx - 16, vy - 23, 32, 6, 3);
+      ctx.fill();
+      rect(vx - 11, vy - 2, 22, 3, "#a05836");
+
+      const vLeaves = [
+        [-13, -24, 7, 4.5, -0.3],
+        [13, -24, 7, 4.5, 0.3],
+        [-7, -27, 7, 4.5, -0.15],
+        [7, -27, 7, 4.5, 0.15],
+        [0, -25, 8, 4.5, 0]
+      ];
+      vLeaves.forEach(([dx, dy, rx, ry, rot]) => {
+        ctx.fillStyle = "#4d7a47";
+        ctx.beginPath();
+        ctx.ellipse(vx + dx, vy + dy, rx, ry, rot, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const violets = [
+        [-9, -31], [-3, -35], [4, -34], [10, -30],
+        [-5, -28], [2, -29], [7, -37], [-1, -39]
+      ];
+      violets.forEach(([dx, dy]) => {
+        const fx = vx + dx, fy = vy + dy;
+        circle(fx - 2, fy, 2.5, "#7e46b8");
+        circle(fx + 2, fy, 2.5, "#8f56cc");
+        circle(fx, fy - 2, 2.5, "#743cad");
+        circle(fx, fy + 2, 2.3, "#9b64d6");
+        circle(fx, fy, 1.2, "#f4d35e");
+      });
+
+      const fx = 204, fy = 248;
+      ctx.fillStyle = "#b98a64";
+      ctx.beginPath();
+      ctx.moveTo(fx - 13, fy - 23);
+      ctx.lineTo(fx + 13, fy - 23);
+      ctx.lineTo(fx + 10, fy);
+      ctx.lineTo(fx - 10, fy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#a57550";
+      ctx.beginPath();
+      ctx.roundRect(fx - 15, fy - 27, 30, 5, 2.5);
+      ctx.fill();
+
+      ctx.strokeStyle = "#6e4c32";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - 25);
+      ctx.lineTo(fx, fy - 56);
+      ctx.moveTo(fx, fy - 38); ctx.lineTo(fx - 11, fy - 46);
+      ctx.moveTo(fx, fy - 42); ctx.lineTo(fx + 11, fy - 51);
+      ctx.stroke();
+
+      const ficusLeaves = [
+        [-13, -46, 9, 5, -0.5, "#3a6e40"],
+        [13, -51, 9, 5, 0.45, "#3f7645"],
+        [-9, -56, 8.5, 4.8, -0.7, "#48814d"],
+        [9, -60, 8.5, 4.8, 0.65, "#3a6e40"],
+        [0, -64, 7.5, 5.5, 0, "#508c55"],
+        [-6, -39, 7.5, 4.2, -0.35, "#34633a"],
+        [7, -41, 7.5, 4.2, 0.35, "#3f7645"]
+      ];
+      ficusLeaves.forEach(([dx, dy, rx, ry, rot, col]) => {
+        ctx.save();
+        ctx.translate(fx + dx, fy + dy);
+        ctx.rotate(rot);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(182, 224, 174, 0.55)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.6, 0);
+        ctx.lineTo(rx * 0.6, 0);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    // Чёрный телевизор на тумбе: новостная студия и диктор, рассказывающий новости
+    function drawTelevision() {
+      rect(625, 397, 205, 15, "#765039");
+      rect(642, 348, 16, 57, "#60422f");
+      rect(797, 348, 16, 57, "#60422f");
+      rect(620, 389, 215, 10, "#a47750");
+
+      const tx = 668, ty = 282, tw = 128, th = 107;
+      ctx.fillStyle = "#181a1e";
+      ctx.beginPath();
+      ctx.roundRect(tx, ty, tw, th, 10);
+      ctx.fill();
+      ctx.strokeStyle = "#3b4048";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      rect(tx + 14, ty + th - 1, 12, 4, "#111215");
+      rect(tx + tw - 26, ty + th - 1, 12, 4, "#111215");
+
+      circle(tx + tw - 11, ty + 24, 4, "#4a4f59");
+      circle(tx + tw - 11, ty + 40, 4, "#4a4f59");
+      rect(tx + tw - 16, ty + 54, 10, 2, "#6a707c");
+      rect(tx + tw - 16, ty + 60, 10, 2, "#6a707c");
+      rect(tx + tw - 16, ty + 66, 10, 2, "#6a707c");
+      const liveBlink = tvSpeakingNow && (Math.floor(animTime / 8) % 2 === 0);
+      circle(tx + tw - 11, ty + 88, 2.5, liveBlink ? "#ff453a" : "#46c97b");
+
+      // Экран: вестерн-боевик. Сцены сменяются вместе со звуком фона:
+      // 0 — автопогоня по шоссе, 1 — драка в салуне, 2 — погоня верхом с перестрелкой
+      const sx = tx + 9, sy = ty + 10, sw = 94, sh = 86;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, sw, sh, 8);
+      ctx.fillStyle = "#1a1a1a";
+      ctx.fill();
+      ctx.clip();
+
+      const story = tvStoryIndex % 3;
+      const at = animTime;
+      const groundY = sy + 56;
+
+      const tvSky = (top, bottom) => {
+        const g = ctx.createLinearGradient(0, sy, 0, groundY);
+        g.addColorStop(0, top);
+        g.addColorStop(1, bottom);
+        ctx.fillStyle = g;
+        ctx.fillRect(sx, sy, sw, groundY - sy);
+      };
+
+      const drawCactus = (x, y, s, color) => {
+        rect(x - 1.5 * s, y - 12 * s, 3 * s, 12 * s, color);
+        rect(x - 5 * s, y - 8 * s, 2 * s, 4 * s, color);
+        rect(x - 5 * s, y - 6 * s, 4 * s, 2 * s, color);
+        rect(x + 3 * s, y - 10 * s, 2 * s, 5 * s, color);
+        rect(x + 1 * s, y - 7 * s, 4 * s, 2 * s, color);
+      };
+
+      const drawTvCar = (x, y, body, roof, siren) => {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+        ctx.beginPath(); ctx.ellipse(x + 12, y + 10, 13, 2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = body;
+        ctx.beginPath(); ctx.roundRect(x, y, 25, 7, 2); ctx.fill();
+        ctx.fillStyle = roof;
+        ctx.beginPath(); ctx.roundRect(x + 6, y - 5, 12, 6, 2); ctx.fill();
+        rect(x + 8, y - 4, 4, 3.5, "#bfe3f5");
+        rect(x + 13, y - 4, 4, 3.5, "#bfe3f5");
+        rect(x + 23, y + 2, 2, 2, "#ffe08a");
+        const spin = at * 0.6;
+        [x + 5, x + 19].forEach((wx) => {
+          circle(wx, y + 7.5, 3, "#151515");
+          ctx.strokeStyle = "#9aa0a6";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(wx + Math.cos(spin) * 2, y + 7.5 + Math.sin(spin) * 2);
+          ctx.lineTo(wx - Math.cos(spin) * 2, y + 7.5 - Math.sin(spin) * 2);
+          ctx.stroke();
+        });
+        if (siren) {
+          const on = Math.floor(at / 6) % 2 === 0;
+          rect(x + 9, y - 7, 3, 2, on ? "#ff3b30" : "#5a1a1a");
+          rect(x + 12, y - 7, 3, 2, on ? "#1e3a8a" : "#3b82f6");
+        }
+      };
+
+      // Ковбой; (x, y) — точка между ступнями
+      const drawCowboy = (x, y, shirt, hat, opts = {}) => {
+        const dir = opts.dir || 1;
+        const punch = opts.punch || 0;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(opts.lean || 0);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "#3b2a1e";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-1.5, -10); ctx.lineTo(-3, 0);
+        ctx.moveTo(1.5, -10); ctx.lineTo(3, 0);
+        ctx.stroke();
+        ctx.fillStyle = shirt;
+        ctx.beginPath(); ctx.roundRect(-4, -20, 8, 11, 2); ctx.fill();
+        rect(-4, -11, 8, 1.5, "#2b1d12"); // ремень
+        ctx.strokeStyle = shirt;
+        ctx.lineWidth = 2.2;
+        const fistX = (4 + punch * 8) * dir, fistY = -17 + (1 - punch) * 5;
+        ctx.beginPath(); ctx.moveTo(3 * dir, -18); ctx.lineTo(fistX, fistY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-3 * dir, -18); ctx.lineTo(-5 * dir, -12); ctx.stroke();
+        circle(fistX, fistY, 1.6, "#e8b98f");
+        circle(0, -23.5, 3.6, "#e8b98f");
+        if (!opts.noHat) {
+          rect(-6, -27, 12, 1.8, hat);
+          ctx.fillStyle = hat;
+          ctx.beginPath(); ctx.roundRect(-3.5, -31, 7, 4.5, 1.5); ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      const drawHorseRider = (x, y, coat, horse, phase) => {
+        const bob = Math.sin(phase) * 1.2;
+        ctx.fillStyle = horse;
+        ctx.beginPath(); ctx.ellipse(x, y - 9 + bob, 10, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x + 7, y - 11 + bob); ctx.lineTo(x + 12, y - 18 + bob);
+        ctx.lineTo(x + 16, y - 16 + bob); ctx.lineTo(x + 10, y - 8 + bob);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = horse;
+        ctx.lineCap = "round";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x - 10, y - 10 + bob); ctx.lineTo(x - 15, y - 6 + bob + Math.sin(phase * 2)); ctx.stroke();
+        const l = Math.sin(phase) * 4;
+        [[x - 7, -l], [x - 4, l], [x + 5, l], [x + 8, -l]].forEach(([lx, off]) => {
+          ctx.beginPath(); ctx.moveTo(lx, y - 6 + bob); ctx.lineTo(lx + off, y); ctx.stroke();
+        });
+        ctx.fillStyle = coat;
+        ctx.beginPath(); ctx.roundRect(x - 2, y - 20 + bob, 6, 9, 2); ctx.fill();
+        circle(x + 1, y - 23 + bob, 3, "#e8b98f");
+        rect(x - 4, y - 26 + bob, 10, 1.6, "#3b2a1e");
+        rect(x - 1.5, y - 29.5 + bob, 5, 3.6, "#3b2a1e");
+      };
+
+      const dust = (x, y, n, seed) => {
+        for (let i = 0; i < n; i++) {
+          const p = ((at * 0.8 + i * 17 + seed) % 30) / 30;
+          ctx.fillStyle = `rgba(214, 178, 128, ${0.55 * (1 - p)})`;
+          ctx.beginPath();
+          ctx.arc(x - p * 18 - i * 2, y - p * 5 + Math.sin(i + seed) * 2, 2 + p * 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+
+      // Комиксная вспышка удара/выстрела
+      const boom = (x, y, r, text, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = i * Math.PI / 8;
+          const rr = i % 2 ? r * 0.55 : r;
+          ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        if (text) {
+          ctx.fillStyle = "#b5171e";
+          ctx.font = "bold 7px Arial";
+          ctx.textAlign = "center";
+          ctx.fillText(text, x, y + 2.5);
+          ctx.textAlign = "left";
+        }
+      };
+
+      if (story === 0) {
+        // ===== Автопогоня по пустынному шоссе на закате =====
+        tvSky("#ff9e5e", "#ffd6a0");
+        circle(sx + 70, sy + 30, 9, "#fff1c1");
+        ctx.fillStyle = "#b5523b";
+        ctx.beginPath(); ctx.moveTo(sx, groundY); ctx.lineTo(sx + 8, sy + 38); ctx.lineTo(sx + 30, sy + 38); ctx.lineTo(sx + 36, groundY); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(sx + 50, groundY); ctx.lineTo(sx + 56, sy + 44); ctx.lineTo(sx + 84, sy + 44); ctx.lineTo(sx + 92, groundY); ctx.fill();
+        rect(sx, groundY, sw, sh - (groundY - sy), "#d9a066");
+        rect(sx, groundY + 4, sw, 11, "#4a4a4a");
+        for (let i = 0; i < 6; i++) {
+          const lx = sx + sw - ((at * 3 + i * 20) % (sw + 20));
+          rect(lx, groundY + 9, 8, 1.4, "#f2d16b");
+        }
+        for (let i = 0; i < 3; i++) {
+          const cx = sx + sw + 10 - ((at * 1.6 + i * 40) % (sw + 30));
+          drawCactus(cx, groundY + 2, 0.7, "#3d7a3a");
+        }
+        const leadX = sx + 52 + Math.sin(at * 0.05) * 6;
+        const copX = sx + 14 + Math.sin(at * 0.05 + 0.8) * 5;
+        dust(leadX, groundY + 10, 4, 0);
+        dust(copX, groundY + 10, 4, 7);
+        drawTvCar(leadX, groundY + 2 + Math.sin(at * 0.5) * 0.8, "#c0392b", "#8e2a20", false);
+        drawTvCar(copX, groundY + 2 + Math.sin(at * 0.5 + 1) * 0.8, "#f5f5f5", "#222222", true);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+        ctx.lineWidth = 0.8;
+        for (let i = 0; i < 4; i++) {
+          const ly = sy + 40 + i * 5;
+          const lx = sx + sw - ((at * 5 + i * 31) % (sw + 30));
+          ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 12, ly); ctx.stroke();
+        }
+        if (at % 50 < 4) boom(copX + 27, groundY - 1, 4, "", "#ffd23f"); // выстрел из окна шерифа
+      } else if (story === 1) {
+        // ===== Драка в салуне =====
+        rect(sx, sy, sw, groundY - sy, "#8a5a36");
+        for (let i = 0; i < 8; i++) rect(sx + i * 12, sy, 1, groundY - sy, "#6e4628");
+        rect(sx + 52, sy + 4, 36, 10, "#3b2414");
+        ctx.fillStyle = "#f2c14e";
+        ctx.font = "bold 7px Georgia";
+        ctx.textAlign = "center";
+        ctx.fillText("SALOON", sx + 70, sy + 11.5);
+        ctx.textAlign = "left";
+        rect(sx + 4, sy + 24, 22, 1.5, "#4a2e1a");
+        ["#2d6a4f", "#9d4edd", "#e09f3e"].forEach((col, i) => rect(sx + 7 + i * 6, sy + 18, 3, 6, col));
+        rect(sx, groundY, sw, sh - (groundY - sy), "#5e3a20");
+        for (let i = 0; i < 6; i++) rect(sx, groundY + 3 + i * 4, sw, 0.8, "#4a2c17");
+
+        // Цикл 120 кадров: три удара, потом противник лежит на полу
+        const cyc = at % 120;
+        const p = (cyc % 30) / 30;
+        const punchAmt = cyc < 90 && p < 0.35 ? Math.sin((p / 0.35) * Math.PI) : 0;
+        const hit = punchAmt > 0.75;
+        const down = cyc >= 90;
+        ctx.save();
+        if (hit) ctx.translate((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2); // тряска камеры
+        drawCowboy(sx + 34, groundY + 6, "#2a6f97", "#2b2118", { punch: punchAmt, dir: 1 });
+        if (!down) {
+          drawCowboy(sx + 54 + (hit ? 2 : 0), groundY + 6, "#a4161a", "#111111", {
+            dir: -1,
+            lean: hit ? 0.35 : 0.08 * Math.sin(at * 0.2)
+          });
+          if (hit) boom(sx + 50, sy + 30, 10, "БАМ!", "#ffd23f");
+        } else {
+          // противник лежит, шляпа слетела, над головой кружатся звёздочки
+          drawCowboy(sx + 56, groundY + 4, "#a4161a", "#111111", { lean: Math.PI / 2, noHat: true });
+          rect(sx + 44, groundY + 2, 8, 1.6, "#111111");
+          rect(sx + 46, groundY - 1, 4, 3, "#111111");
+          for (let i = 0; i < 3; i++) {
+            const a = at * 0.15 + i * 2.1;
+            drawStarShape(sx + 80 + Math.cos(a) * 6, groundY - 4 + Math.sin(a) * 2, 2.2, "#ffd23f");
+          }
+          // обломки стула
+          rect(sx + 66, groundY + 8, 9, 1.8, "#a47750");
+          rect(sx + 72, groundY + 5, 1.8, 6, "#a47750");
+        }
+        ctx.restore();
+      } else {
+        // ===== Погоня верхом и перестрелка в каньоне =====
+        tvSky("#3a2a5e", "#e07a5f");
+        circle(sx + 20, sy + 22, 6, "#f4e1b5");
+        ctx.fillStyle = "#5b3758";
+        for (let i = 0; i < 3; i++) {
+          const hx = sx + sw - ((at * 0.4 + i * 45) % (sw + 45));
+          ctx.beginPath();
+          ctx.moveTo(hx - 25, groundY);
+          ctx.quadraticCurveTo(hx, sy + 34, hx + 25, groundY);
+          ctx.fill();
+        }
+        rect(sx, groundY, sw, sh - (groundY - sy), "#c9824f");
+        for (let i = 0; i < 3; i++) {
+          const cx = sx + sw + 10 - ((at * 2.2 + i * 37) % (sw + 30));
+          drawCactus(cx, groundY + 4, 0.6, "#24452a");
+        }
+        const ph = at * 0.45;
+        const r1x = sx + 62 + Math.sin(at * 0.04) * 4;
+        const r2x = sx + 24 + Math.sin(at * 0.04 + 1) * 4;
+        dust(r1x - 8, groundY + 9, 3, 3);
+        dust(r2x - 8, groundY + 9, 3, 11);
+        drawHorseRider(r1x, groundY + 9, "#e9c46a", "#4a2c17", ph);
+        drawHorseRider(r2x, groundY + 9, "#222222", "#1b1b1b", ph + 1.3);
+        const sc = at % 45;
+        if (sc < 4) boom(r2x + 8, groundY - 14, 4, "", "#ffd23f");
+        if (sc < 18) {
+          rect(r2x + 10 + sc * 2.2, groundY - 14, 2.5, 1, "#ffffff");
+          ctx.fillStyle = `rgba(220, 220, 220, ${Math.max(0, 0.5 - sc / 40)})`;
+          ctx.beginPath();
+          ctx.arc(r2x + 8 - sc * 0.5, groundY - 15 - sc * 0.3, 2 + sc * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Эффект старой киноплёнки: строки развёртки
+      ctx.fillStyle = "rgba(0, 0, 0, 0.07)";
+      for (let i = 0; i < sh; i += 3) ctx.fillRect(sx, sy + i, sw, 1);
+
+      // Плашка «ВЕСТЕРН» в левом верхнем углу экрана
+      rect(sx + 3, sy + 3, 42, 10, "#d62828");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 7px Arial";
+      ctx.fillText("ВЕСТЕРН", sx + 6, sy + 10.5);
+
+      // Бегущая строка внизу экрана
+      rect(sx, sy + 72, sw, 14, "#111827");
+      const headlines = [
+        "  •  ПОГОНЯ НА ШОССЕ 66: ШЕРИФ НА ХВОСТЕ У БАНДИТОВ  •  ",
+        "  •  ДРАКА В САЛУНЕ «ЗОЛОТАЯ ПОДКОВА»: МЕБЕЛЬ НЕ ВЫЖИЛА  •  ",
+        "  •  ПЕРЕСТРЕЛКА В КАНЬОНЕ: КОВБОИ СКАЧУТ НА ЗАКАТ  •  "
+      ];
+      const lineText = headlines[story];
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 7.5px Arial";
+      const textW = ctx.measureText(lineText).width || 180;
+      const scrollX = sx + sw - ((animTime * 0.65) % (textW + sw));
+      ctx.fillText(lineText, scrollX, sy + 81.5);
+
+      // Лёгкий стеклянный блик на экране
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath();
+      ctx.moveTo(sx + 4, sy + 4);
+      ctx.lineTo(sx + 32, sy + 4);
+      ctx.lineTo(sx + 10, sy + 36);
+      ctx.lineTo(sx + 4, sy + 36);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Тёмно-коричневый коврик с чёткой формой, узором и отпечатком лапки
     function drawDogMat() {
       const mx = 18, my = 440, mw = 152, mh = 76;
 
-      // Насыщенный тёмно-коричневый фон коврика
       ctx.fillStyle = "#361e10";
       ctx.beginPath();
       ctx.roundRect(mx, my, mw, mh, 18);
       ctx.fill();
 
-      // Тёмный кант
       ctx.strokeStyle = "#1f1007";
       ctx.lineWidth = 3.5;
       ctx.stroke();
 
-      // Внутренний узорчатый орнамент
       ctx.strokeStyle = "#8f5b34";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.roundRect(mx + 8, my + 8, mw - 16, mh - 16, 12);
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      // Декоративные ромбы по углам
       ctx.fillStyle = "#b07446";
       const corners = [
         [mx + 16, my + 16],
@@ -466,19 +2466,6 @@
         ctx.fill();
       });
 
-      // Бахрома по краям
-      ctx.strokeStyle = "#c7a882";
-      ctx.lineWidth = 2;
-      for (let fy = my + 10; fy <= my + mh - 10; fy += 8) {
-        ctx.beginPath();
-        ctx.moveTo(mx - 7, fy);
-        ctx.lineTo(mx, fy);
-        ctx.moveTo(mx + mw, fy);
-        ctx.lineTo(mx + mw + 7, fy);
-        ctx.stroke();
-      }
-
-      // Отпечаток собачьей лапки в центре коврика
       const px = mx + mw / 2;
       const py = my + mh / 2 + 4;
       ctx.fillStyle = "#9e673d";
@@ -505,7 +2492,6 @@
       const tx = 980;
       const ty = 332;
 
-      // Тарелка с голубой каёмкой
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.ellipse(tx, ty, 38, 8, 0, 0, Math.PI * 2);
@@ -514,7 +2500,6 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Горка румяных пирожков
       const pies = [
         { x: tx - 14, y: ty - 5, rot: -0.18 },
         { x: tx + 13, y: ty - 5, rot: 0.18 },
@@ -522,8 +2507,10 @@
         { x: tx - 7,  y: ty - 13, rot: -0.1 },
         { x: tx + 8,  y: ty - 13, rot: 0.12 }
       ];
+      // Один верхний пирожок уже у спаниеля во рту при победе!
+      const visiblePies = pieGrabbed() ? pies.slice(0, 4) : pies;
 
-      pies.forEach(p => {
+      visiblePies.forEach(p => {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
@@ -545,22 +2532,42 @@
 
         ctx.restore();
       });
+    }
 
-      // ВОЛНЫ АППЕТИТНОГО АРОМАТА, ПЛЫВУЩИЕ ОТ ПИРОЖКОВ ПО КОМНАТЕ К СПАНИЕЛЮ!
+    // Волны аромата: рождаются прямо над тарелкой с пирожками, поднимаются паром
+    // и плывут влево по комнате, постепенно тая. Рисуются поверх бабушки.
+    function drawAroma() {
+      const tx = 980;
+      const ty = 332;
       ctx.save();
+      ctx.lineCap = "round";
+
+      // Пар над тарелкой: короткие завитки поднимаются вверх от пирожков
+      for (let i = 0; i < 3; i++) {
+        const sp = ((animTime * 0.9 + i * 40) % 120) / 120;
+        const sx = tx - 12 + i * 12 + Math.sin(animTime * 0.08 + i * 2) * 3;
+        const sy = ty - 18 - sp * 46;
+        const sa = Math.sin(sp * Math.PI) * 0.75;
+        ctx.strokeStyle = `rgba(255, 250, 240, ${sa.toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 12);
+        ctx.bezierCurveTo(sx - 6, sy + 6, sx + 6, sy - 2, sx, sy - 10);
+        ctx.stroke();
+      }
+
+      // Волны аромата: стартуют у пирожков, сначала поднимаются, затем плывут влево
       for (let i = 0; i < 6; i++) {
-        // Каждая волна аромата плавно плывёт от тарелки влево по комнате (на 720 px)
-        let progress = ((time * 1.4 + i * 120) % 720) / 720;
-        let ax = tx - 20 - progress * 700;
-        // Слегка поднимается вверх и покачивается в воздухе
-        let ay = ty - 28 - Math.sin(progress * Math.PI) * 55 + Math.sin(time * 0.06 + i * 1.7) * 14;
-        let alpha = Math.sin(progress * Math.PI) * 0.55;
+        const progress = ((animTime * 1.4 + i * 120) % 720) / 720;
+        const ax = tx - 24 - progress * 700;
+        const ay = ty - 40 - Math.min(1, progress * 4) * 45
+          - Math.sin(progress * Math.PI) * 25
+          + Math.sin(animTime * 0.06 + i * 1.7) * 10 * progress;
+        // Ярче всего у пирожков, тает по мере удаления
+        const alpha = Math.min(1, progress / 0.05) * (1 - progress) * 0.7;
 
         ctx.strokeStyle = `rgba(255, 250, 240, ${alpha.toFixed(2)})`;
-        ctx.lineWidth = 2.4;
-        ctx.lineCap = "round";
-
-        // Изящный завиток ароматного дымка
+        ctx.lineWidth = 2.6 - progress * 0.8;
         ctx.beginPath();
         ctx.moveTo(ax + 24, ay);
         ctx.bezierCurveTo(
@@ -578,7 +2585,6 @@
       const x = robotVacuum.x;
       const y = robotVacuum.y;
       ctx.save();
-      // Тень и низкий круглый корпус робота
       ctx.fillStyle = "rgba(15, 10, 7, 0.28)";
       ctx.beginPath();
       ctx.ellipse(x + 2, y + 8, 30, 12, 0, 0, Math.PI * 2);
@@ -588,9 +2594,28 @@
       ctx.strokeStyle = "#777d79";
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(x, y, 24, 0.2, Math.PI * 1.8); ctx.stroke();
-      circle(x + 8, y - 7, 4, "#59666a");
-      circle(x + 8, y - 7, 2, "#a8d6d1");
-      // Вращающаяся боковая щётка
+      const robotZap = robotShockTimer > 0;
+      const ledColor = robotZap ? (Math.floor(animTime / 3) % 2 === 0 ? "#ff3b30" : "#ffd60a") : "#a8d6d1";
+      circle(x + 8, y - 7, 4.5, robotZap ? "#7a1c1c" : "#59666a");
+      circle(x + 8, y - 7, 2.3, ledColor);
+      if (robotZap) {
+        // Тревожные искры и надпись «BEEP!» при столкновении
+        ctx.strokeStyle = "#5ce1e6";
+        ctx.lineWidth = 2;
+        for (let s = 0; s < 4; s++) {
+          const sa = animTime * 0.25 + (s * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(x + Math.cos(sa) * 26, y + Math.sin(sa) * 26);
+          ctx.lineTo(x + Math.cos(sa + 0.2) * 35, y + Math.sin(sa + 0.2) * 35);
+          ctx.lineTo(x + Math.cos(sa - 0.1) * 40, y + Math.sin(sa - 0.1) * 40);
+          ctx.stroke();
+        }
+        ctx.font = "bold 12px Georgia";
+        ctx.fillStyle = "#c9382a";
+        ctx.textAlign = "center";
+        ctx.fillText("⚡ BEEP!", x, y - 34 + Math.sin(animTime * 0.8) * 2);
+        ctx.textAlign = "left";
+      }
       ctx.save();
       ctx.translate(x - 18, y + 15);
       ctx.rotate(robotVacuum.angle * 2);
@@ -610,27 +2635,21 @@
     }
 
     function updateRobotVacuum() {
-      // Робот ездит почти от одного края большого ковра до другого.
-      robotVacuum.x = 540 + Math.sin(time * 0.0045) * 325;
+      robotVacuum.x = 540 + Math.sin(time * robotSpeed()) * 325;
       robotVacuum.y = 492 + Math.sin(time * 0.024) * 4;
       robotVacuum.angle += 0.018;
     }
 
-    // Собственный маленький коврик спаниеля у левого края комнаты.
     function isOnStartMat(x, y) {
       return x >= 18 && x <= 178 && y >= 432 && y <= 520;
     }
 
     function drawBone() {
-      const bones = [
-        { x: 360, y: 495 }, // первая половина большого ковра
-        { x: 540, y: 495 }  // центр большого ковра
-      ];
-      bones.forEach((bone, index) => {
+      BONE_POSITIONS.forEach((bone, index) => {
         if (boneEaten[index]) return;
         ctx.save();
         ctx.translate(bone.x, bone.y);
-        ctx.scale(0.62, 0.62);
+        ctx.scale(0.48, 0.48);
         ctx.rotate(-0.18);
         ctx.fillStyle = "#f4e8cf";
         ctx.strokeStyle = "#b99b72";
@@ -656,8 +2675,6 @@
     }
 
     function isInsideGrandmaGaze(x, y) {
-      // Бабушка смотрит влево и немного вниз: широкий, но ограниченный сектор.
-      // Проверка не зависит от того, находится ли спаниель за мебелью.
       const eyeX = 799;
       const eyeY = 250;
       const dx = x - eyeX;
@@ -666,151 +2683,432 @@
       return dx < 18 && dy > 0 && distance <= 560;
     }
 
-    // Спаниель может укрыться за короткими боковыми полотнами у окна.
-    // Они расположены по краям, поэтому не нависают над стартовым ковриком.
     function isBehindCurtains(x, y) {
-      return y >= 430 && y <= 515 && ((x >= 18 && x <= 52) || (x >= 282 && x <= 318));
+      return y >= 430 && y <= 515 && ((x >= 18 && x <= 84) || (x >= 250 && x <= 318));
     }
 
-    function drawCurtainsForeground() {
-      // Бежевые шторы почти до пола; нижний край остаётся выше стартового коврика.
-      const panels = [
-        { x: 16, w: 38 },
-        { x: 282, w: 38 }
-      ];
-      panels.forEach((panel) => {
-        ctx.save();
-        ctx.fillStyle = '#d8c3a2';
+    function catAngryTimerMain() { return catAngryTimer; }
+    function catShockTimerMain() { return catShockTimer; }
+    function drawCat(which = 1) {
+      // Свои таймеры у каждой кошки: злится и машет лапой только та, на которую наткнулась собака
+      const catAngryTimer = which === 2 ? cat2AngryTimer : catAngryTimerMain();
+      const catShockTimer = lastCatHit === which ? catShockTimerMain() : 0;
+      ctx.save();
+      if (which === 2) {
+        ctx.translate(CAT2_DX, CAT2_DY);
+        ctx.filter = "grayscale(1) brightness(0.8)"; // серая кошка
+      }
+      const anger = catAngryTimer > 0 ? Math.min(1, catAngryTimer / 22) : 0;
+
+      if (anger <= 0.02 && which === 2) {
+        // Серая кошка спокойно СИДИТ: хвост обвит вокруг лап, кончик подрагивает
+        const tipSway = Math.sin(animTime * 0.065) * 6;
+        ctx.strokeStyle = "#b96325";
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(panel.x, 36);
-        ctx.quadraticCurveTo(panel.x + 5, 65, panel.x + 3, 104);
-        ctx.lineTo(panel.x + 6, 401);
-        ctx.quadraticCurveTo(panel.x + panel.w / 2, 410, panel.x + panel.w - 5, 401);
-        ctx.lineTo(panel.x + panel.w - 3, 104);
-        ctx.quadraticCurveTo(panel.x + panel.w - 5, 65, panel.x + panel.w, 36);
+        ctx.moveTo(712, 446);
+        ctx.bezierCurveTo(730, 452, 744, 446, 742 + tipSway, 432);
+        ctx.stroke();
+
+        // задние лапы / бёдра
+        ctx.fillStyle = "#d98236";
+        ctx.beginPath();
+        ctx.ellipse(700, 436, 20, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // туловище вертикально
+        ctx.fillStyle = "#e18a3d";
+        ctx.beginPath();
+        ctx.ellipse(689, 422, 14, 21, -0.12, 0, Math.PI * 2);
+        ctx.fill();
+        // светлая грудка
+        ctx.fillStyle = "#f7d8b0";
+        ctx.beginPath();
+        ctx.ellipse(684, 426, 7, 12, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        // передние лапы прямо, лапки вместе
+        ctx.strokeStyle = "#c8752f";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(681, 432); ctx.lineTo(681, 451);
+        ctx.moveTo(691, 434); ctx.lineTo(691, 451);
+        ctx.stroke();
+        ctx.fillStyle = "#f7d8b0";
+        ctx.beginPath(); ctx.ellipse(680, 452, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(692, 452, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
+
+        // голова
+        ctx.fillStyle = "#e18a3d";
+        ctx.beginPath();
+        ctx.arc(686, 396, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(673, 388); ctx.lineTo(672, 370); ctx.lineTo(687, 382);
+        ctx.moveTo(686, 382); ctx.lineTo(701, 370); ctx.lineTo(700, 391);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#f0b0a0";
+        ctx.beginPath();
+        ctx.moveTo(676, 384); ctx.lineTo(675, 376); ctx.lineTo(683, 383);
+        ctx.moveTo(691, 383); ctx.lineTo(698, 376); ctx.lineTo(696, 386);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#f7d8b0";
+        ctx.beginPath(); ctx.ellipse(680, 403, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(692, 403, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+        circle(680, 395, 2.4, "#29221d");
+        circle(692, 395, 2.4, "#29221d");
+        circle(686, 401, 2.5, "#6e3828");
+        ctx.restore();
+        return;
+      }
+
+      if (anger <= 0.02) {
+        // Спокойная кошка с плавно качающимся справа налево хвостом
+        const tailSway = Math.sin(animTime * 0.065) * 16;
+        ctx.strokeStyle = "#b96325";
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(714, 425);
+        ctx.bezierCurveTo(
+          734 + tailSway * 0.45, 415,
+          738 + tailSway * 0.9, 396,
+          728 + tailSway, 388
+        );
+        ctx.stroke();
+
+        ctx.fillStyle = "#d98236";
+        ctx.beginPath();
+        ctx.ellipse(696, 431, 31, 16, -0.06, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#c8752f";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(678, 437); ctx.lineTo(676, 451);
+        ctx.moveTo(690, 440); ctx.lineTo(689, 452);
+        ctx.moveTo(708, 439); ctx.lineTo(710, 451);
+        ctx.moveTo(719, 435); ctx.lineTo(723, 448);
+        ctx.stroke();
+
+        ctx.fillStyle = "#e18a3d";
+        ctx.beginPath();
+        ctx.arc(672, 414, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(659, 404); ctx.lineTo(658, 386); ctx.lineTo(673, 398);
+        ctx.moveTo(672, 398); ctx.lineTo(687, 386); ctx.lineTo(686, 407);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#f0b0a0";
+        ctx.beginPath();
+        ctx.moveTo(662, 400); ctx.lineTo(661, 392); ctx.lineTo(669, 399);
+        ctx.moveTo(677, 399); ctx.lineTo(684, 392); ctx.lineTo(682, 402);
+        ctx.closePath(); ctx.fill();
+
+        ctx.fillStyle = "#f7d8b0";
+        ctx.beginPath(); ctx.ellipse(665, 420, 9, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(678, 420, 9, 7, 0, 0, Math.PI * 2); ctx.fill();
+        circle(667, 412, 2.4, "#29221d");
+        circle(679, 412, 2.4, "#29221d");
+        circle(672, 419, 2.5, "#6e3828");
+        ctx.restore();
+        return;
+      }
+
+      // ===== ДИСНЕЕВСКАЯ КОШКА ПРИ СТОЛКНОВЕНИИ: ДУГА, ШЕРСТЬ ДЫБОМ, ХВОСТ-ЁРШИК И УДАР ЛАПОЙ! =====
+      const shake = catShockTimer > 0 ? Math.sin(animTime * 1.9) * 2.2 : 0;
+      ctx.translate(shake, 0);
+
+      // 1. Вздыбленный пушистый хвост-ёршик, торчащий вертикально и дрожащий
+      const puffW = 8 + anger * 10;
+      const tailVib = Math.sin(animTime * 1.4) * 4 * anger;
+      ctx.strokeStyle = "#b96325";
+      ctx.lineWidth = puffW;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(718, 422 - anger * 8);
+      ctx.bezierCurveTo(
+        738 + tailVib, 402 - anger * 12,
+        742 - tailVib, 376 - anger * 14,
+        726 + tailVib, 358 - anger * 10
+      );
+      ctx.stroke();
+
+      // Колючие щетинки вдоль хвоста-ёршика
+      ctx.strokeStyle = "#d98236";
+      ctx.lineWidth = 2.2;
+      for (let t = 0; t < 6; t++) {
+        const ty = 412 - t * 10;
+        const tx = 732 + Math.sin(t + animTime * 0.5) * 3;
+        ctx.beginPath();
+        ctx.moveTo(tx - 8, ty - 2); ctx.lineTo(tx + 9, ty - 5);
+        ctx.stroke();
+      }
+
+      // 2. Выгнутая высокой дугой спина (классический хэллоуинский силуэт)
+      const archLift = anger * 24;
+      ctx.fillStyle = "#d98236";
+      ctx.beginPath();
+      ctx.moveTo(672, 434);
+      ctx.quadraticCurveTo(698, 408 - archLift * 1.5, 725, 432);
+      ctx.quadraticCurveTo(700, 424 - archLift * 0.45, 672, 434);
+      ctx.closePath();
+      ctx.fill();
+
+      // Вздыбленные острые «иголки» шерсти на загривке и спине
+      ctx.fillStyle = "#c87028";
+      const spikes = [
+        [680, 418 - archLift * 0.65, -6, -9],
+        [691, 412 - archLift * 0.92, -2, -11],
+        [702, 411 - archLift * 0.95, 2, -11],
+        [713, 415 - archLift * 0.72, 6, -9]
+      ];
+      spikes.forEach(([sx, sy, dx, dy]) => {
+        ctx.beginPath();
+        ctx.moveTo(sx - 5, sy + 5);
+        ctx.lineTo(sx + dx, sy + dy);
+        ctx.lineTo(sx + 5, sy + 5);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = '#ad9879';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-        // Мягкие складки
-        ctx.strokeStyle = '#eee2ce';
-        ctx.lineWidth = 3;
-        for (let fold = 0; fold < 3; fold++) {
-          const fx = panel.x + 8 + fold * 11;
-          ctx.beginPath();
-          ctx.moveTo(fx, 48);
-          ctx.bezierCurveTo(fx - 3, 150, fx + 3, 300, fx, 402);
-          ctx.stroke();
-        }
-        // Небольшой аккуратный подхват
-        ctx.strokeStyle = '#b69b75';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(panel.x + 2, 190);
-        ctx.quadraticCurveTo(panel.x + panel.w / 2, 198, panel.x + panel.w - 2, 190);
-        ctx.stroke();
-        ctx.restore();
       });
-      rect(34, 29, 264, 7, '#765039');
-      circle(32, 32, 6, '#c49a67');
-      circle(300, 32, 6, '#c49a67');
+
+      // 3. Вытянутые напряжённые лапы (на носочках!) + замах передней лапой с когтями
+      ctx.strokeStyle = "#c8752f";
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(686, 430 - archLift * 0.2); ctx.lineTo(684, 452);
+      ctx.moveTo(710, 429 - archLift * 0.2); ctx.lineTo(712, 452);
+      ctx.moveTo(720, 428 - archLift * 0.15); ctx.lineTo(726, 450);
+      ctx.stroke();
+
+      // Замах левой передней лапой с выпущенными когтями!
+      const swipe = catShockTimer > 0 ? Math.sin(animTime * 0.85) * 14 : 0;
+      const pawX = 648 - Math.abs(swipe) * 0.4;
+      const pawY = 414 + swipe * 0.5;
+      ctx.strokeStyle = "#e18a3d";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(676, 426);
+      ctx.quadraticCurveTo(660, 418, pawX, pawY);
+      ctx.stroke();
+
+      // Три острых белых коготка и мультяшные линии удара
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      for (let c = -1; c <= 1; c++) {
+        ctx.beginPath();
+        ctx.moveTo(pawX - 2, pawY + c * 4);
+        ctx.quadraticCurveTo(pawX - 9, pawY + c * 5 - 2, pawX - 11, pawY + c * 6 + 3);
+        ctx.stroke();
+      }
+      if (catShockTimer > 8) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(pawX - 10, pawY + 2, 16, Math.PI * 0.65, Math.PI * 1.25);
+        ctx.stroke();
+      }
+
+      // 4. Опущенная в боевом оскале голова с прижатыми ушами («уши-самолётики»)
+      const hx = 668;
+      const hy = 414 - anger * 2;
+      ctx.fillStyle = "#e18a3d";
+      ctx.beginPath();
+      ctx.arc(hx, hy, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Прижатые назад злые уши
+      ctx.beginPath();
+      ctx.moveTo(hx - 12, hy - 8); ctx.lineTo(hx - 24, hy - 14); ctx.lineTo(hx - 4, hy - 16);
+      ctx.moveTo(hx + 4, hy - 16); ctx.lineTo(hx + 24, hy - 14); ctx.lineTo(hx + 12, hy - 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Огромные сверкающие жёлто-зелёные глаза с узкими вертикальными зрачками
+      circle(hx - 6, hy - 2, 5.2, "#e8f263");
+      circle(hx + 6, hy - 2, 5.2, "#e8f263");
+      ctx.fillStyle = "#1a1410";
+      ctx.beginPath();
+      ctx.ellipse(hx - 6, hy - 2, 1.4, 4.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(hx + 6, hy - 2, 1.4, 4.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Нахмуренные брови
+      ctx.strokeStyle = "#8a4218";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(hx - 12, hy - 9); ctx.lineTo(hx - 2, hy - 5);
+      ctx.moveTo(hx + 12, hy - 9); ctx.lineTo(hx + 2, hy - 5);
+      ctx.stroke();
+
+      // Широко раскрытый шипящий рот с двумя белыми клычками
+      ctx.fillStyle = "#b5334a";
+      ctx.beginPath();
+      ctx.ellipse(hx, hy + 8, 7.5, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(hx - 4.5, hy + 4); ctx.lineTo(hx - 2.5, hy + 9); ctx.lineTo(hx - 0.8, hy + 4);
+      ctx.moveTo(hx + 0.8, hy + 4); ctx.lineTo(hx + 2.5, hy + 9); ctx.lineTo(hx + 4.5, hy + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Сердитое облачко «Ш-Ш-Ш!» и знак 💢 над кошкой
+      ctx.font = "bold 14px Georgia";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#b83227";
+      ctx.fillText("💢 Ш-Ш-Ш!", hx + 6, hy - 34 + Math.sin(animTime * 0.7) * 2);
+      ctx.textAlign = "left";
+
+      ctx.restore();
+    }
+
+    // Батарея-радиатор слегка светло-жёлтого цвета под подоконником
+    function drawRadiator() {
+      const rx = 94, ry = 292, rw = 136, rh = 96;
+      const sections = 9;
+      const secW = rw / sections;
+
+      ctx.save();
+
+      // Лёгкая тень радиатора на стене
+      ctx.fillStyle = "rgba(89, 64, 46, 0.14)";
+      ctx.beginPath();
+      ctx.roundRect(rx + 4, ry + 5, rw, rh, 6);
+      ctx.fill();
+
+      // Трубы подключения слева (уходят в стену/пол)
+      ctx.fillStyle = "#d9cca8";
+      ctx.fillRect(rx - 14, ry + 11, 16, 7);
+      ctx.fillRect(rx - 14, ry + rh - 18, 16, 7);
+      ctx.strokeStyle = "#b8a982";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(rx - 14, ry + 11, 16, 7);
+      ctx.strokeRect(rx - 14, ry + rh - 18, 16, 7);
+
+      // Верхний и нижний соединительные коллекторы
+      ctx.fillStyle = "#e6d9b3";
+      ctx.fillRect(rx + 4, ry + 8, rw - 8, 10);
+      ctx.fillRect(rx + 4, ry + rh - 18, rw - 8, 10);
+
+      // Секции (рёбра) радиатора
+      for (let i = 0; i < sections; i++) {
+        const sx = rx + i * secW + 1.5;
+        const sw = secW - 3;
+
+        // Основной слегка светло-жёлтый цвет секции
+        ctx.fillStyle = "#f4ebd0";
+        ctx.beginPath();
+        ctx.roundRect(sx, ry, sw, rh, 4.5);
+        ctx.fill();
+
+        // Мягкий объёмный блик слева и тень справа на каждой секции
+        ctx.fillStyle = "#fbf6e6";
+        ctx.fillRect(sx + 2, ry + 4, 2.5, rh - 8);
+        ctx.fillStyle = "#dfd1a9";
+        ctx.fillRect(sx + sw - 3, ry + 4, 2.2, rh - 8);
+
+        // Тонкий контур секции
+        ctx.strokeStyle = "#c7b88e";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(sx, ry, sw, rh, 4.5);
+        ctx.stroke();
+
+        // Декоративные прорези-углубления на рёбрах
+        ctx.strokeStyle = "rgba(181, 166, 124, 0.55)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx + sw * 0.5, ry + 14);
+        ctx.lineTo(sx + sw * 0.5, ry + rh - 14);
+        ctx.stroke();
+      }
+
+      // Небольшой вентиль справа вверху
+      ctx.fillStyle = "#d9cca8";
+      ctx.fillRect(rx + rw - 1, ry + 11, 9, 6);
+      circle(rx + rw + 8, ry + 14, 3.5, "#c7b88e");
+
+      ctx.restore();
     }
 
     function drawRoomAndBackFurniture() {
-      // Стены и пол
+      // Стена
       rect(0, 0, 1060, 415, "#f4dfc5");
-      rect(0, 415, 1060, 145, "#bd9067");
+
+      // Узор на обоях в виде маленьких ромбов
+      ctx.fillStyle = "#d9b99a";
+      for (let row = 0; row < 4; row++) {
+        const ry = 55 + row * 92;
+        const shift = (row % 2) * 35;
+        for (let rx = 35 + shift; rx < 1050; rx += 70) {
+          ctx.beginPath();
+          ctx.moveTo(rx, ry - 6);
+          ctx.lineTo(rx + 4.5, ry);
+          ctx.lineTo(rx, ry + 6);
+          ctx.lineTo(rx - 4.5, ry);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Паркетный пол «ёлочкой» (как на фото)
+      drawParquetFloor();
 
       // Плинтус
       rect(0, 407, 1060, 10, "#8c5d3c");
 
-      // Обои в горошек
-      for (let x = 35; x < 1060; x += 70) {
-        circle(x, 60, 3, "#d9b99a");
-        circle(x, 160, 3, "#d9b99a");
-        circle(x, 260, 3, "#d9b99a");
-      }
+      // Большое окно слева с БЕЛОЙ рамой и БЕЛЫМ подоконником
+      rect(45, 43, 238, 215, "#ffffff");
+      ctx.strokeStyle = "#cfd4dc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(45, 43, 238, 215);
 
-      // Большое окно слева
-      rect(45, 43, 238, 215, "#946744");
       rect(54, 52, 220, 196, "#a8d1d6");
-      // Светлое небо и мягкие облака за стеклом
       circle(218, 91, 23, "#f4e3a9");
       ctx.fillStyle = "rgba(255,255,255,0.65)";
       ctx.beginPath();
       ctx.ellipse(111, 105, 35, 12, 0, 0, Math.PI * 2);
       ctx.ellipse(137, 103, 26, 15, 0, 0, Math.PI * 2);
       ctx.fill();
-      rect(160, 52, 7, 196, "#fff1d9");
-      rect(54, 148, 220, 7, "#fff1d9");
-      // Подоконник с выступом и боковыми кронштейнами
-      rect(35, 255, 258, 15, "#805536");
-      rect(43, 248, 242, 9, "#b9845a");
-      ctx.fillStyle = "#805536";
+      rect(160, 52, 8, 196, "#ffffff");
+      rect(54, 148, 220, 8, "#ffffff");
+
+      // Белый подоконник
+      rect(35, 255, 258, 15, "#e6e9ef");
+      rect(43, 248, 242, 9, "#ffffff");
+      ctx.strokeStyle = "#cfd4dc";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(35, 255, 258, 15);
+      ctx.strokeRect(43, 248, 242, 9);
+      ctx.fillStyle = "#e6e9ef";
       ctx.beginPath();
       ctx.moveTo(55, 270); ctx.lineTo(66, 270); ctx.lineTo(70, 281); ctx.lineTo(53, 281);
       ctx.moveTo(260, 270); ctx.lineTo(273, 270); ctx.lineTo(279, 281); ctx.lineTo(262, 281);
       ctx.fill();
-      // Небольшой цветочный горшок на подоконнике
-      ctx.fillStyle = "#bd7956";
-      ctx.beginPath();
-      ctx.moveTo(88, 247); ctx.lineTo(117, 247); ctx.lineTo(113, 226); ctx.lineTo(93, 226);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#63845a"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(102, 228); ctx.lineTo(97, 210); ctx.moveTo(103, 228); ctx.lineTo(112, 208);
-      ctx.stroke();
-      circle(96, 211, 7, "#6e9665");
-      circle(114, 208, 7, "#7b9d69");
 
-      // Картина на стене в центре
-      rect(455, 75, 115, 85, "#8a5a3c");
-      rect(463, 83, 99, 69, "#d8e2dc");
-      circle(495, 108, 12, "#e9c46a");
-      ctx.fillStyle = "#6b9080";
-      ctx.beginPath();
-      ctx.moveTo(463, 152);
-      ctx.lineTo(505, 115);
-      ctx.lineTo(540, 152);
-      ctx.fill();
+      // Горшочки на подоконнике: круглый с фиалками + с фикусом
+      drawWindowsillPots();
 
-      // Старая тумба ТВ стоит НА ПОЛУ: ножки доходят до линии пола (y=415).
-      // Широкое основание и длинные ножки визуально однозначно опираются на пол.
-      rect(625, 397, 205, 15, "#765039");
-      rect(642, 348, 16, 57, "#60422f");
-      rect(797, 348, 16, 57, "#60422f");
-      rect(620, 389, 215, 10, "#a47750");
-      // Телевизор повёрнут на 90° по часовой стрелке и лежит короткой стороной на тумбе.
-      ctx.save();
-      ctx.translate(734, 337);
-      ctx.rotate(Math.PI / 2);
-      ctx.translate(-734, -321.5);
-      ctx.fillStyle = "#684832";
-      ctx.beginPath();
-      ctx.moveTo(682, 266); ctx.quadraticCurveTo(682, 257, 693, 257);
-      ctx.lineTo(773, 257); ctx.quadraticCurveTo(786, 257, 786, 270);
-      ctx.lineTo(786, 375); ctx.quadraticCurveTo(786, 386, 775, 386);
-      ctx.lineTo(693, 386); ctx.quadraticCurveTo(682, 386, 682, 375);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#a17a54"; ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = "#171b20";
-      ctx.beginPath(); ctx.roundRect(691, 266, 67, 105, 12); ctx.fill();
-      // Голубоватое мерцание старого экрана
-      ctx.fillStyle = "#8bb2b4";
-      ctx.beginPath(); ctx.roundRect(696, 272, 57, 92, 10); ctx.fill();
-      ctx.fillStyle = "#d7e2c4";
-      ctx.beginPath(); ctx.ellipse(724, 316, 25, 30, 0, 0, Math.PI * 2); ctx.fill();
-      circle(716, 310, 6, "#e3bd73");
-      ctx.fillStyle = "#78917d";
-      ctx.beginPath(); ctx.moveTo(696, 360); ctx.lineTo(715, 328); ctx.lineTo(735, 360); ctx.fill();
-      ctx.fillStyle = "#c8a77c";
-      ctx.beginPath(); ctx.arc(770, 282, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(770, 301, 4, 0, Math.PI * 2); ctx.fill();
-      rect(766, 317, 8, 3, "#d1b18a");
-      ctx.restore();
+      // Батарея-радиатор слегка светло-жёлтого цвета под подоконником
+      drawRadiator();
 
-      // Большой тёмно-коричневый ковёр с классическим орнаментом
+      // Полупрозрачная тюль и обе шторы + карниз:
+      // рисуются ДО стула, чтобы правая штора естественно заходила ЗА стул!
+      drawWindowTulle();
+      drawSingleCurtainPanel({ x: 14, w: 72 });
+      drawSingleCurtainPanel({ x: 246, w: 72 });
+      drawCurtainRod();
+
+      // Увеличенная картина с хвойным лесом на заднем плане (без солнца)
+      drawForestPainting();
+
+      // Группа из 5 семейных фотографий в рамках над телевизором
+      drawFamilyPhotos();
+
+      // Чёрный телевизор на тумбе с едущей машиной и людьми на экране
+      drawTelevision();
+
+      // Большой тёмно-коричневый ковёр — исходные форма, размер и орнамент
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(540, 495, 355, 48, 0, 0, Math.PI * 2);
@@ -831,7 +3129,6 @@
       ctx.beginPath();
       ctx.ellipse(540, 495, 320, 34, 0, 0, Math.PI * 2);
       ctx.stroke();
-      // Ряд повторяющихся ромбов и маленьких розеток
       for (let rx = 220; rx <= 860; rx += 32) {
         ctx.fillStyle = "#c19a70";
         ctx.beginPath();
@@ -840,7 +3137,6 @@
         ctx.fillStyle = "#70452d";
         ctx.beginPath(); ctx.arc(rx, 495, 4, 0, Math.PI * 2); ctx.fill();
       }
-      // Маленькие золотистые завитки вдоль внутренней каймы
       ctx.strokeStyle = "#d0ad82";
       ctx.lineWidth = 1.3;
       for (let rx = 235; rx <= 845; rx += 48) {
@@ -859,78 +3155,16 @@
       // 1. ТЁМНО-КОРИЧНЕВЫЙ КОВРИК С УЗОРОМ И ЛАПКОЙ
       drawDogMat();
 
-      // 2. УКРЫТИЕ 1: Пуфик с пледом (x: 205..315)
-      rect(210, 365, 100, 65, "#9c6644");
-      rect(205, 355, 110, 16, "#b07d56");
-      ctx.fillStyle = "#c86d51";
-      ctx.beginPath();
-      ctx.moveTo(215, 355);
-      ctx.lineTo(305, 355);
-      ctx.lineTo(300, 446);
-      ctx.lineTo(220, 446);
-      ctx.closePath();
-      ctx.fill();
+      // 2. УКРЫТИЕ 1: Стул с висящей тканью под подоконником (стоит ПЕРЕД правой шторой)
+      drawChairWithCloth();
 
-      // 3. УКРЫТИЕ 2: Второе кресло (x: 375..525)
-      rect(385, 310, 130, 118, "#6b8068");
-      rect(375, 350, 150, 78, "#7d947a");
-      rect(375, 342, 24, 86, "#5d705a");
-      rect(501, 342, 24, 86, "#5d705a");
-      ctx.fillStyle = "#e3c598";
-      ctx.beginPath();
-      ctx.roundRect(410, 325, 48, 36, 8);
-      ctx.fill();
-      rect(385, 428, 14, 24, "#593b28");
-      rect(501, 428, 14, 24, "#593b28");
+      // 3. УКРЫТИЕ 2: Второе кресло (в цвете бабушкиного кресла с круглой бежевой подушкой)
+      drawSecondArmchair();
 
-      // Полнофигурная рыжая кошка рядом с кадкой: туловище, четыре лапы,
-      // голова с ушами и длинный поднятый хвост. Кадка/листья перекрывают её часть.
-      ctx.save();
-      ctx.strokeStyle = "#b96325";
-      ctx.lineWidth = 8;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(714, 425);
-      ctx.bezierCurveTo(737, 416, 741, 395, 728, 388);
-      ctx.bezierCurveTo(719, 383, 714, 394, 721, 399);
-      ctx.stroke();
-      ctx.fillStyle = "#d98236";
-      ctx.beginPath();
-      ctx.ellipse(696, 431, 31, 16, -0.06, 0, Math.PI * 2);
-      ctx.fill();
-      // Лапы
-      ctx.strokeStyle = "#c8752f";
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.moveTo(678, 437); ctx.lineTo(676, 451);
-      ctx.moveTo(690, 440); ctx.lineTo(689, 452);
-      ctx.moveTo(708, 439); ctx.lineTo(710, 451);
-      ctx.moveTo(719, 435); ctx.lineTo(723, 448);
-      ctx.stroke();
-      // Голова и треугольные ушки
-      ctx.fillStyle = "#e18a3d";
-      ctx.beginPath();
-      ctx.arc(672, 414, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(659, 404); ctx.lineTo(658, 386); ctx.lineTo(673, 398);
-      ctx.moveTo(672, 398); ctx.lineTo(687, 386); ctx.lineTo(686, 407);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#f0b0a0";
-      ctx.beginPath();
-      ctx.moveTo(662, 400); ctx.lineTo(661, 392); ctx.lineTo(669, 399);
-      ctx.moveTo(677, 399); ctx.lineTo(684, 392); ctx.lineTo(682, 402);
-      ctx.closePath(); ctx.fill();
-      // Морда, глаза и нос
-      ctx.fillStyle = "#f7d8b0";
-      ctx.beginPath(); ctx.ellipse(665, 420, 9, 7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(678, 420, 9, 7, 0, 0, Math.PI * 2); ctx.fill();
-      circle(667, 412, 2.4, "#29221d");
-      circle(679, 412, 2.4, "#29221d");
-      circle(672, 419, 2.5, "#6e3828");
-      ctx.restore();
+      // Полнофигурная рыжая кошка рядом с кадкой (спокойная или в диснеевской боевой стойке!)
+      drawCat(1);
 
-      // 4. УКРЫТИЕ 3: Кадка с цветком (x: 565..675)
+      // 4. УКРЫТИЕ 3: Однотонная коричневая кадка с пальмой (x: 565..675)
       ctx.fillStyle = "#8a5332";
       ctx.beginPath();
       ctx.moveTo(582, 368);
@@ -939,27 +3173,24 @@
       ctx.lineTo(590, 448);
       ctx.closePath();
       ctx.fill();
-      rect(583, 382, 74, 5, "#4a3b32");
-      rect(587, 422, 66, 5, "#4a3b32");
-      // Пальма с крупными, широкими листьями.
+
       ctx.save();
       ctx.fillStyle = 'rgba(36, 55, 30, 0.12)';
       ctx.beginPath();
       ctx.ellipse(620, 286, 60, 48, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Изогнутый ствол.
       ctx.lineCap = 'round';
       ctx.strokeStyle = '#765033';
       ctx.lineWidth = 11;
       ctx.beginPath();
-      ctx.moveTo(620, 373);
-      ctx.bezierCurveTo(614, 350, 617, 326, 620, 296);
+      ctx.moveTo(620, 368);
+      ctx.bezierCurveTo(615, 348, 617, 326, 620, 296);
       ctx.stroke();
       ctx.strokeStyle = '#b58a5d';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(618, 365);
+      ctx.moveTo(618, 364);
       ctx.bezierCurveTo(615, 344, 618, 321, 620, 299);
       ctx.stroke();
       ctx.strokeStyle = 'rgba(74, 48, 29, 0.42)';
@@ -968,7 +3199,6 @@
         ctx.beginPath(); ctx.moveTo(615, y); ctx.quadraticCurveTo(620, y + 2, 624, y); ctx.stroke();
       });
 
-      // Каждый лист — широкая цельная пластина с заострённым кончиком и жилкой.
       const broadFronds = [
         { ex: 548, ey: 277, w: 17, color: '#477342', light: '#83a95d' },
         { ex: 565, ey: 238, w: 18, color: '#527f43', light: '#91b66a' },
@@ -994,7 +3224,6 @@
                           sx + dx * 0.22 - nx * w * 0.55, sy + dy * 0.22 - ny * w * 0.55, sx, sy);
         ctx.closePath();
         ctx.fill();
-        // Светлая центральная жилка подчёркивает форму широкого листа.
         ctx.strokeStyle = f.light;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
@@ -1002,45 +3231,60 @@
         ctx.quadraticCurveTo(sx + dx * 0.52 + nx * 2, sy + dy * 0.52 + ny * 2, f.ex, f.ey);
         ctx.stroke();
       });
-      // Два молодых листа в центре кроны.
       ctx.strokeStyle = '#a0bd70';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(620, 299); ctx.quadraticCurveTo(611, 267, 616, 238); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(621, 299); ctx.quadraticCurveTo(632, 268, 638, 241); ctx.stroke();
       ctx.restore();
 
-      // Косточка — соблазнительная находка в центре большого ковра.
+      // Косточки на большом ковре
       drawBone();
 
-      // Робот-пылесос катается по большому ковру
+      // Робот-пылесос
       drawRobotVacuum();
 
-      // 5. НИЗКИЙ КРУГЛЫЙ СТОЛИК
+      // 5. НИЗКИЙ КРУГЛЫЙ СТОЛИК С БЕЛОЙ СКАТЕРТЬЮ
       rect(925, 352, 13, 102, "#795039");
       rect(1015, 352, 13, 102, "#795039");
-      ctx.fillStyle = "#765039";
+
+      ctx.fillStyle = "#f2f5f9";
       ctx.beginPath();
-      ctx.roundRect(918, 346, 108, 15, 7);
+      ctx.moveTo(901, 344);
+      ctx.lineTo(901, 384);
+      for (let sx = 901; sx < 1058; sx += 16) {
+        ctx.quadraticCurveTo(sx + 8, 393, sx + 16, 384);
+      }
+      ctx.lineTo(1059, 344);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = "#9b6946";
-      ctx.beginPath();
-      ctx.ellipse(980, 344, 78, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#6d472f";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.strokeStyle = "#c18a5c";
+      ctx.strokeStyle = "#cfd6e0";
       ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(980, 341, 69, 14, 0, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.strokeStyle = "#dce2eb";
+      ctx.lineWidth = 1.6;
+      [924, 952, 980, 1008, 1036].forEach(fx => {
+        ctx.beginPath();
+        ctx.moveTo(fx, 356);
+        ctx.lineTo(fx, 385);
+        ctx.stroke();
+      });
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(980, 344, 79, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#cfd6e0";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
       drawPiesAndAroma();
     }
 
     function drawGrandma() {
       const gx = 815;
 
-      // Кресло
+      // Кресло бабушки
       rect(gx - 20, 305, 95, 125, "#8f6557");
       rect(gx - 65, 350, 140, 75, "#aa7968");
       rect(gx - 55, 420, 15, 30, "#674b3e");
@@ -1059,23 +3303,23 @@
       let lookScan = grandma.state === "look" ? Math.sin(time * 0.14) * 5 : 0;
       let headTilt = grandma.state === "sleep" ? 12 : (grandma.state === "look" ? 0 : 7);
       let headY = 248 + headTilt;
-      // Во сне голова слегка откидывается назад, в сторону спинки кресла.
+
       ctx.save();
       if (grandma.state === "sleep") {
-        ctx.translate(gx + 5, headY);
-        ctx.rotate(0.12);
-        ctx.translate(-(gx + 5), -headY);
+        // Во сне голова сильно откинута назад на спинку кресла: поворот вокруг шеи, лицо смотрит вверх
+        const neckX = gx + 12, neckY = headY + 30;
+        ctx.translate(neckX + 6, neckY);
+        ctx.rotate(0.7);
+        ctx.translate(-neckX, -neckY);
       }
       circle(gx + 5 + lookScan * 0.4, headY, 37, "#f0c7a2");
 
-      // Седые волосы и пучок
       ctx.fillStyle = "#e1d6bf";
       ctx.beginPath();
       ctx.arc(gx + 8 + lookScan * 0.4, headY - 8, 39, Math.PI * 0.9, Math.PI * 2.15);
       ctx.fill();
       circle(gx + 45, headY - 5, 15, "#e1d6bf");
 
-      // Очки
       ctx.strokeStyle = "#5c4334";
       ctx.lineWidth = 2;
       let eyeY = grandma.state === "look" ? headY - 2 : headY + 6;
@@ -1083,7 +3327,6 @@
       circle(eyeX, eyeY, 8, "rgba(255,255,255,0.22)");
       ctx.strokeRect(eyeX - 8, eyeY - 6, 15, 11);
 
-      // Глаза
       if (grandma.state === "sleep") {
         ctx.strokeStyle = "#44342c";
         ctx.lineWidth = 2.5;
@@ -1096,12 +3339,31 @@
         circle(eyeX - 2 + Math.sign(lookScan), eyeY - 1, 4.2, "#2b1e18");
       }
 
-      // Рот
+      // Строгие брови, когда бабушка поймала спаниеля и грозит ему
+      const scolding = grandmaScoldTimer > 0;
+      if (scolding) {
+        ctx.strokeStyle = "#5c4334";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(eyeX - 8, eyeY - 11);
+        ctx.lineTo(eyeX + 6, eyeY - 7);
+        ctx.stroke();
+      }
+
+      // Рот: во сне вытянутый розовый; при выговоре ритмично выговаривает «Ай-яй-яй!»
       ctx.strokeStyle = "#9a5c4c";
       ctx.lineWidth = 2;
-      if (grandma.state === "sleep") {
-        let snoreR = 3 + Math.abs(Math.sin(time * 0.08)) * 3;
-        circle(gx - 14, headY + 18, snoreR, "#9a5c4c");
+      if (scolding) {
+        const talkR = 4.2 + Math.abs(Math.sin(animTime * 0.42)) * 3.5;
+        ctx.fillStyle = "#b84b5c";
+        ctx.beginPath();
+        ctx.ellipse(gx - 14, headY + 18, 5.2, talkR, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (grandma.state === "sleep") {
+        ctx.fillStyle = "#d98c87";
+        ctx.beginPath();
+        ctx.ellipse(gx - 14, headY + 19, 4.2, 8.6, -0.18, 0, Math.PI * 2);
+        ctx.fill();
       } else if (suspicion > 10) {
         circle(gx - 14, headY + 18, 6, "#9a5c4c");
       } else {
@@ -1111,26 +3373,49 @@
       }
       ctx.restore();
 
-      // Руки
+      // Руки (при выговоре бабушка комично грозит спицей!)
       let handOffset = grandma.state === "knit" ? Math.sin(time * 0.3) * 4 : 0;
-      circle(gx - 28, 315 + handOffset, 11, "#efc5a0");
-      circle(gx - 12, 322 - handOffset, 11, "#efc5a0");
-
-      // Спицы и клубок
-      if (grandma.state === "knit" || grandma.state === "look") {
+      if (scolding) {
+        const wag = Math.sin(animTime * 0.55) * 10;
+        // Левая рука поднята и грозит спицей вперёд
+        circle(gx - 46, 294 + wag * 0.35, 11, "#efc5a0");
+        circle(gx - 14, 326, 11, "#efc5a0");
         ctx.strokeStyle = "#d6a45e";
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
-        ctx.moveTo(gx - 42, 305 + handOffset);
-        ctx.lineTo(gx - 5, 330 - handOffset);
-        ctx.moveTo(gx - 38, 332 - handOffset);
-        ctx.lineTo(gx - 2, 308 + handOffset);
+        ctx.moveTo(gx - 42, 298 + wag * 0.35);
+        ctx.lineTo(gx - 78, 272 + wag);
         ctx.stroke();
+        // Движение спицы (мультяшные дужки)
+        ctx.strokeStyle = "rgba(180, 90, 65, 0.45)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(gx - 78, 272 + wag, 9, Math.PI * 0.7, Math.PI * 1.3);
+        ctx.stroke();
+      } else {
+        circle(gx - 28, 315 + handOffset, 11, "#efc5a0");
+        circle(gx - 12, 322 - handOffset, 11, "#efc5a0");
+
+        if (grandma.state === "knit" || grandma.state === "look") {
+          ctx.strokeStyle = "#d6a45e";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(gx - 42, 305 + handOffset);
+          ctx.lineTo(gx - 5, 330 - handOffset);
+          ctx.moveTo(gx - 38, 332 - handOffset);
+          ctx.lineTo(gx - 2, 308 + handOffset);
+          ctx.stroke();
+        }
       }
       circle(gx - 25, 348, 13, "#d98c87");
 
-      // Конус взгляда и индикаторы
-      if (grandma.state === "look") {
+      if (scolding) {
+        ctx.font = "bold 16px Georgia";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#a63a2a";
+        ctx.fillText("☝️ АЙ-ЯЙ-ЯЙ!", gx - 26, headY - 48 + Math.sin(animTime * 0.5) * 2.5);
+        ctx.textAlign = "left";
+      } else if (grandma.state === "look") {
         ctx.fillStyle = "rgba(220, 90, 60, 0.13)";
         ctx.beginPath();
         ctx.moveTo(eyeX - 2, eyeY);
@@ -1169,31 +3454,13 @@
       ctx.save();
       ctx.globalAlpha = 0.88;
 
-      // Пуфик
-      rect(210, 365, 100, 65, "#9c6644");
-      rect(205, 355, 110, 16, "#b07d56");
-      ctx.fillStyle = "#c86d51";
-      ctx.beginPath();
-      ctx.moveTo(215, 355);
-      ctx.lineTo(305, 355);
-      ctx.lineTo(300, 446);
-      ctx.lineTo(220, 446);
-      ctx.closePath();
-      ctx.fill();
+      // Стул с тканью
+      drawChairWithCloth();
 
-      // Второе кресло
-      rect(385, 310, 130, 118, "#6b8068");
-      rect(375, 350, 150, 78, "#7d947a");
-      rect(375, 342, 24, 86, "#5d705a");
-      rect(501, 342, 24, 86, "#5d705a");
-      ctx.fillStyle = "#e3c598";
-      ctx.beginPath();
-      ctx.roundRect(410, 325, 48, 36, 8);
-      ctx.fill();
-      rect(385, 428, 14, 24, "#593b28");
-      rect(501, 428, 14, 24, "#593b28");
+      // Второе кресло (в цвете бабушкиного кресла с круглой бежевой подушкой)
+      drawSecondArmchair();
 
-      // Кадка с цветком
+      // Однотонная коричневая кадка
       ctx.fillStyle = "#8a5332";
       ctx.beginPath();
       ctx.moveTo(582, 368);
@@ -1202,18 +3469,11 @@
       ctx.lineTo(590, 448);
       ctx.closePath();
       ctx.fill();
-      rect(583, 382, 74, 5, "#4a3b32");
-      rect(587, 422, 66, 5, "#4a3b32");
 
       ctx.restore();
     }
 
-    // ЕСТЕСТВЕННЫЕ УШИ АМЕРИКАНСКОГО КОКЕР-СПАНИЕЛЯ:
-    // В системе координат головы (где морда смотрит вправо +X, а вниз +Y):
-    // angle = 0 означает, что ухо свободно свисает строго вниз (+Y)!
-    // angle > 0 отводит ухо назад (-X, к спине/шее).
-    // angle < 0 подаёт ухо слегка вперёд (+X, к щеке).
-    function drawSpanielEars(headX, headY) {
+    function drawSpanielEars(headX, headY, mode, sniffAmt = 0) {
       const earRootX = headX - 4;
       const earRootY = headY - 3;
 
@@ -1235,8 +3495,34 @@
         ctx.restore();
       }
 
-      if (dog.running) {
-        let flap = Math.sin(time * 0.45) * 0.16;
+      if (mode === "catShock") {
+        // Уши взлетают высоко вверх как испуганные крылья!
+        const flutter = Math.sin(animTime * 1.3) * 0.18;
+        renderSingleEar(earRootX + 3, earRootY - 6, 2.55 + flutter, 38, 20);
+        renderSingleEar(earRootX - 2, earRootY - 3, 2.15 - flutter, 39, 21);
+      } else if (mode === "robotShock") {
+        // Уши встают торчком в стороны от «разряда» пылесоса!
+        const buzz = Math.sin(animTime * 1.8) * 0.22;
+        renderSingleEar(earRootX + 2, earRootY - 5, 1.85 + buzz, 37, 21);
+        renderSingleEar(earRootX - 2, earRootY, 1.45 - buzz, 38, 21);
+      } else if (mode === "matSad") {
+        // Печально опущенные уши на коврике; когда поднимает голову нюхать пирожки — уши слегка отводятся назад
+        renderSingleEar(earRootX - 1, earRootY + 2, 0.14 + sniffAmt * 0.34, 38, 20);
+      } else if (mode === "grandmaCaught" || mode === "guiltyWalk") {
+        // Виновато поникшие длинные уши (тяжело свисают вниз к полу)
+        const droop = mode === "guiltyWalk" ? Math.sin(animTime * 0.25) * 0.05 : 0;
+        renderSingleEar(earRootX + 1, earRootY + 2, -0.08 + droop, 40, 21);
+      } else if (mode === "flee") {
+        // Паническое бегство: уши вытянуты горизонтально назад по ветру
+        const flap = Math.sin(animTime * 0.85) * 0.2;
+        renderSingleEar(earRootX + 4, earRootY - 2, 1.58 + flap, 37, 20);
+        renderSingleEar(earRootX, earRootY + 2, 1.25 - flap, 38, 20);
+      } else if (mode === "eatBone" || mode === "winFeast") {
+        // Радостное подпрыгивание ушей в такт вкусному жеванию!
+        const bounce = Math.abs(Math.sin(animTime * 0.42)) * 0.42;
+        renderSingleEar(earRootX + 1, earRootY - 2, 0.32 + bounce, 37, 20);
+      } else if (dog.running) {
+        let flap = Math.sin(animTime * 0.45) * 0.16;
         renderSingleEar(earRootX + 4, earRootY - 3, 1.48 + flap, 37, 20);
         renderSingleEar(earRootX, earRootY + 1, 1.12 - flap, 39, 21);
       } else if (grandma.state === "look") {
@@ -1244,68 +3530,235 @@
       } else if (dog.hiding) {
         renderSingleEar(earRootX - 1, earRootY + 2, 0.68, 35, 20);
       } else {
-        let sway = dog.moving ? Math.sin(time * 0.35) * 0.08 : 0;
+        let sway = dog.moving ? Math.sin(animTime * 0.35) * 0.08 : 0;
         renderSingleEar(earRootX, earRootY, 0.24 + sway, 37, 20);
       }
     }
 
     function drawDog() {
       ctx.save();
+
+      // Определяем текущий диснеевский режим анимации спаниеля
+      const isMatSad = !win && !grandmaCatchTimer && !catShockTimer && !robotShockTimer &&
+        !returningToMat && !returningToRug && !dog.hiding &&
+        (Date.now() < rugPauseUntil || (restingSadOnMat && !dog.moving && isOnStartMat(dog.x, dog.y)));
+
+      let mode = "normal";
+      if (win) mode = "winFeast";
+      else if (grandmaCatchTimer > 0) mode = "grandmaCaught";
+      else if (catShockTimer > 0) mode = "catShock";
+      else if (robotShockTimer > 0) mode = "robotShock";
+      else if (returningToMat && returnReason === "grandma") mode = "guiltyWalk";
+      else if (returningToRug || (returningToMat && returnReason === "robot")) mode = "flee";
+      else if (boneEatTimer > 0) mode = "eatBone";
+      else if (isMatSad) mode = "matSad";
+
+      // Периодический цикл принюхивания к пирожкам, когда собака печально лежит на коврике
+      let sniffAmt = 0;
+      if (mode === "matSad") {
+        const cycle = animTime % 140;
+        if (cycle >= 74 && cycle <= 130) {
+          sniffAmt = Math.sin(((cycle - 74) / 56) * Math.PI);
+        }
+      }
+      const isSniffingPies = mode === "matSad" && sniffAmt > 0.32;
+
       let x = dog.x;
       let baseOffset = dog.running ? -18 : -8;
-      let y = dog.y + baseOffset - jump + (dog.hiding ? 12 : 0);
+      let extraJump = 0;
+      let shakeX = 0;
+      let bodyRot = 0;
+      let squashX = 1;
+      let squashY = 1;
+      let faceDir = dog.dir;
 
+      if (mode === "catShock") {
+        // Классический диснеевский прыжок от ужаса с зависанием в воздухе!
+        const t = 1 - catShockTimer / 42;
+        extraJump = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 44;
+        shakeX = Math.sin(animTime * 2.1) * 3.5;
+        bodyRot = -0.16 + Math.sin(animTime * 1.4) * 0.06;
+        squashX = t < 0.25 ? 0.86 : 1.04;
+        squashY = t < 0.25 ? 1.18 : 0.96;
+      } else if (mode === "robotShock") {
+        const elapsed = ROBOT_SHOCK_FRAMES - robotShockTimer;
+        if (elapsed < ROBOT_TOSS) {
+          // 1) пылесос подбрасывает собаку невысоко в воздух, с лёгким кувырком назад
+          const p = elapsed / ROBOT_TOSS;
+          extraJump = Math.sin(p * Math.PI) * 32;
+          bodyRot = -Math.sin(p * Math.PI) * 0.5;
+          shakeX = Math.sin(animTime * 2.8) * 2;
+          squashX = 0.92;
+          squashY = 1.1;
+        } else {
+          // 2) шлёп! — распласталась плашмя на полу (сначала дрожит от удара)
+          const k = elapsed - ROBOT_TOSS;
+          const wobble = k < 10 ? Math.sin(k * 1.3) * (10 - k) * 0.015 : 0;
+          squashX = 1.45 + wobble;
+          squashY = 0.42 - wobble;
+          extraJump = -14;
+        }
+      } else if (mode === "grandmaCaught") {
+        // Виновато вжимается в пол (классическое диснеевское «я больше не буду!»)
+        const gulp = Math.sin(animTime * 0.35) * 0.03;
+        squashX = 1.07 + gulp;
+        squashY = 0.88 - gulp;
+        shakeX = Math.sin(animTime * 0.9) * 1.2;
+      } else if (mode === "guiltyWalk") {
+        // Понурая походка обратно на коврик
+        squashX = 1.03;
+        squashY = 0.94;
+      } else if (mode === "flee") {
+        if (returnReason === "robot") {
+          // 3) отлетает задом на коврик: откинулся назад, подскакивает, лапы болтаются
+          bodyRot = -0.22 + Math.sin(animTime * 0.5) * 0.05;
+          extraJump = Math.abs(Math.sin(animTime * 0.45)) * 10;
+        } else {
+          // Паническое бегство с лёгким наклоном вперёд
+          bodyRot = 0.06;
+          extraJump = Math.abs(Math.sin(animTime * 0.65)) * 7;
+        }
+      } else if (mode === "eatBone") {
+        // Вкусное мультяшное «хрум-хрум» (Squash & Stretch)
+        const chomp = Math.sin(animTime * 0.6);
+        squashX = 1 + chomp * 0.07;
+        squashY = 1 - chomp * 0.07;
+        extraJump = Math.max(0, chomp) * 5;
+      } else if (mode === "matSad") {
+        // Печально лежит на коврике с тихим размеренным дыханием
+        const breathe = Math.sin(animTime * 0.08) * 0.025;
+        squashX = 1.05 + breathe;
+        squashY = 0.91 - breathe;
+      } else if (mode === "winFeast") {
+        const e = winElapsed();
+        if (e < WIN_GRAB_FRAMES) {
+          // 1) тянется мордой к тарелке и хватает пирожок
+          const reach = Math.sin((e / WIN_GRAB_FRAMES) * Math.PI);
+          bodyRot = reach * 0.22;
+          x += reach * 10;
+          squashX = 1 + reach * 0.06;
+          squashY = 1 - reach * 0.05;
+        } else if (e < WIN_DANCE_FRAMES) {
+          // 2) танец: подпрыгивает и на каждом прыжке разворачивается в другую сторону
+          const hop = (e - WIN_GRAB_FRAMES) / 18;           // один прыжок ≈ 0,3 с
+          const ph = hop - Math.floor(hop);
+          extraJump = Math.sin(ph * Math.PI) * 24;
+          faceDir = Math.floor(hop) % 2 === 0 ? -1 : 1;
+          bodyRot = Math.sin(ph * Math.PI * 2) * 0.12;
+          const land = ph < 0.15 || ph > 0.85;               // приземление — сплющивается
+          squashX = land ? 1.1 : 0.95;
+          squashY = land ? 0.9 : 1.06;
+        } else {
+          // 3) замер: довольно сидит с пирожком в зубах
+          faceDir = 1;
+        }
+      }
+
+      const lyingDown = dog.hiding || mode === "matSad";
+      let y = dog.y + baseOffset - jump - extraJump + (lyingDown ? 13 : 0);
       let depthScale = win ? 1.0 : (0.94 + ((dog.y - 432) / 80) * 0.12);
 
-      // Тень на полу
+      // Тень на полу (или на скатерти при победе), уменьшается при подпрыгивании
+      const shadowShrink = Math.max(0.45, 1 - (jump + extraJump) / 110);
       ctx.fillStyle = "rgba(40, 25, 15, 0.22)";
       ctx.beginPath();
-      ctx.ellipse(x, dog.y + 32 * depthScale, (dog.hiding ? 56 : 50) * depthScale, 10 * depthScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        x,
+        dog.y + 32 * depthScale,
+        (lyingDown ? 56 : 50) * depthScale * shadowShrink,
+        10 * depthScale * shadowShrink,
+        0, 0, Math.PI * 2
+      );
       ctx.fill();
 
-      ctx.translate(x, y);
-      ctx.scale(dog.dir * depthScale, depthScale);
+      ctx.translate(x + shakeX, y);
+      ctx.scale(faceDir * depthScale * squashX, depthScale * squashY);
+      ctx.rotate(bodyRot);
 
-      // В положении «замереть» хвост просто свисает вертикально вниз, без изгиба.
-      const tailDown = frozenByGrandma || scaredByRobot || dog.hiding;
-      ctx.strokeStyle = "#18181b";
-      ctx.lineWidth = 9;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(-43, -6);
-      if (tailDown) {
-        ctx.lineTo(-44, 19);
+      // ===== ХВОСТ =====
+      const tailDown = frozenByGrandma || scaredByRobot || dog.hiding || mode === "flee" || mode === "grandmaCaught" || mode === "guiltyWalk";
+      if (mode === "eatBone" || mode === "winFeast") {
+        // «Хвост-пропеллер» (размытый веер от бешеного восторга!)
+        ctx.save();
+        ctx.fillStyle = "rgba(24, 24, 27, 0.22)";
+        ctx.beginPath();
+        ctx.moveTo(-43, -6);
+        ctx.arc(-43, -6, 22, Math.PI * 0.85, Math.PI * 1.55);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#18181b";
+        ctx.lineWidth = 8.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-43, -6);
+        ctx.lineTo(-55, -18 + Math.sin(animTime * 1.5) * 12);
+        ctx.stroke();
+        ctx.restore();
+      } else if (mode === "catShock" || mode === "robotShock") {
+        // Хвост встал дыбом вертикально вверх!
+        ctx.strokeStyle = "#18181b";
+        ctx.lineWidth = 10;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-43, -6);
+        ctx.lineTo(-47 + Math.sin(animTime * 1.8) * 3, -32);
+        ctx.stroke();
       } else {
-        ctx.lineTo(-50, -13 + Math.sin(time * 0.35) * 4);
+        ctx.strokeStyle = "#18181b";
+        ctx.lineWidth = 9;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-43, -6);
+        if (mode === "matSad") {
+          // Хвост грустно лежит на коврике, чуть подрагивая кончиком при запахе пирожков
+          const wistful = isSniffingPies ? Math.sin(animTime * 0.45) * 3.5 : 0;
+          ctx.quadraticCurveTo(-50, 6, -54, 12 + wistful);
+        } else if (tailDown) {
+          // Хвост трусливо поджат
+          ctx.quadraticCurveTo(-45, 10, -34, 18);
+        } else {
+          ctx.lineTo(-50, -13 + Math.sin(animTime * 0.35) * 4);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
 
-      let legStride = (!dog.hiding && (dog.moving || returningToMat))
-        ? Math.sin(time * 0.38) * 9 : 0;
+      // ===== ЛАПЫ =====
+      let legStride = 0;
+      if (mode === "robotShock" && ROBOT_SHOCK_FRAMES - robotShockTimer >= ROBOT_TOSS) {
+        legStride = 16; // распластанные лапы
+      } else if (mode === "catShock" || mode === "robotShock") {
+        legStride = Math.sin(animTime * 1.5) * 14;
+      } else if (mode === "flee") {
+        legStride = Math.sin(animTime * 0.95) * 14;
+      } else if (mode === "winFeast") {
+        legStride = Math.sin(animTime * 0.55) * 5;
+      } else if (!dog.hiding && (dog.moving || returningToMat)) {
+        legStride = Math.sin(animTime * 0.38) * 9;
+      }
 
-      let legH = dog.hiding ? 11 : (dog.running ? 24 : 20);
-      let pawY = dog.hiding ? 16 : (dog.running ? 32 : 28);
+      let legH = lyingDown ? 10 : (dog.running ? 24 : 20);
+      let pawY = lyingDown ? 15 : (dog.running ? 32 : 28);
 
       // Задние лапы
       ctx.fillStyle = "#111113";
       ctx.beginPath();
-      ctx.ellipse(-34 - legStride * 0.5, 14, 12, legH, 0.22, 0, Math.PI * 2);
+      ctx.ellipse(-34 - legStride * 0.5, 14, 12, legH, mode === "catShock" ? 0.55 : 0.22, 0, Math.PI * 2);
       ctx.fill();
       circle(-37 - legStride * 0.5, pawY, 8, "#c88a55");
 
       ctx.fillStyle = "#1c1c20";
       ctx.beginPath();
-      ctx.ellipse(-26 + legStride * 0.6, 13, 14, legH + 1, 0.16, 0, Math.PI * 2);
+      ctx.ellipse(-26 + legStride * 0.6, 13, 14, legH + 1, mode === "catShock" ? -0.35 : 0.16, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#c88a55";
       ctx.beginPath();
       ctx.ellipse(-26 + legStride * 0.6, pawY, 10, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Прямая спина охотничьего спаниеля (холка выше попы)
-      let witherY = dog.hiding ? -8 : (dog.running ? -23 : -20);
-      let croupY  = dog.hiding ? -5 : (dog.running ? -14 : -11);
-      let bellyY  = dog.hiding ? 11 : (dog.running ? 14 : 13);
+      // ===== КОРПУС =====
+      let witherY = lyingDown ? -8 : (dog.running ? -23 : -20);
+      let croupY  = lyingDown ? -5 : (dog.running ? -14 : -11);
+      let bellyY  = lyingDown ? 11 : (dog.running ? 14 : 13);
 
       ctx.fillStyle = "#18181b";
       ctx.beginPath();
@@ -1319,7 +3772,18 @@
       ctx.closePath();
       ctx.fill();
 
-      // Спина спаниеля снова ровная, насыщенно-чёрная — без перьеподобных штрихов.
+      // Вздыбленная шерсть на спине при «разряде» от робота
+      if (mode === "robotShock" && (ROBOT_SHOCK_FRAMES - robotShockTimer) < 18) {
+        ctx.fillStyle = "#18181b";
+        for (let sx = -32; sx <= 16; sx += 12) {
+          ctx.beginPath();
+          ctx.moveTo(sx - 5, witherY + 4);
+          ctx.lineTo(sx, witherY - 10);
+          ctx.lineTo(sx + 5, witherY + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
 
       // Пышная грудь с рыжим подпалом
       ctx.fillStyle = "#c88a55";
@@ -1327,17 +3791,16 @@
       ctx.ellipse(29, 2, 13, dog.running ? 16 : 14, -0.15, 0, Math.PI * 2);
       ctx.fill();
 
-      // ДЛИННАЯ ПЫШНАЯ «ЮБОЧКА» ШЕРСТИ ПО НИЗУ КОРПУСА (сделана заметно длиннее!)
-      let skirtLen = dog.hiding ? 7 : (dog.running ? 15 : 13);
+      // Длинная пышная «юбочка» шерсти по низу корпуса
+      let skirtLen = lyingDown ? 7 : (dog.running ? 15 : 13);
       ctx.fillStyle = "#1d1d22";
       for (let fx = -28; fx <= 25; fx += 8) {
         let localBelly = bellyY + 1 + (fx > 0 ? 2 : -1);
-        let wave = Math.sin(fx * 0.35 + time * 0.15) * 1.2;
+        let wave = Math.sin(fx * 0.35 + animTime * 0.15) * 1.2;
         ctx.beginPath();
         ctx.ellipse(fx, localBelly + skirtLen * 0.35 + wave, 7.5, skirtLen, 0.12, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Тонкие штрихи длинных шелковистых прядей на юбочке
       ctx.strokeStyle = "rgba(12,12,14,0.35)";
       ctx.lineWidth = 0.8;
       for (let fx = -25; fx <= 22; fx += 9) {
@@ -1348,23 +3811,51 @@
         ctx.stroke();
       }
 
-      // Передние прямые высокие лапы
-      ctx.fillStyle = "#18181b";
-      ctx.beginPath();
-      ctx.ellipse(23 - legStride * 0.7, 15, 11, legH, -0.04, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#d1935c";
-      ctx.beginPath();
-      ctx.ellipse(25 - legStride * 0.7, pawY + 1, 9.5, 6.5, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // Передние лапы (при победе весело перебирают по скатерти; на коврике вытянуты вперёд)
+      const frontLift = mode === "winFeast" ? Math.max(0, Math.sin(animTime * 0.55)) * 7 : 0;
+      if (mode === "matSad") {
+        ctx.fillStyle = "#18181b";
+        ctx.beginPath();
+        ctx.ellipse(30, 14, 15, 7, 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#d1935c";
+        ctx.beginPath();
+        ctx.ellipse(42, 15, 10, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#18181b";
+        ctx.beginPath();
+        ctx.ellipse(23 - legStride * 0.7, 15 - frontLift * 0.5, 11, legH, mode === "catShock" ? -0.45 : -0.04, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#d1935c";
+        ctx.beginPath();
+        ctx.ellipse(25 - legStride * 0.7, pawY + 1 - frontLift, 9.5, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // Голова
+      // ===== ГОЛОВА И ЭМОЦИИ =====
       let headX = 37;
-      let headY = dog.hiding ? -12 : (dog.running ? -32 : -28);
+      let headY = lyingDown ? -10 : (dog.running ? -32 : -28);
+      if (mode === "matSad") {
+        // Лежит, опустив морду вниз к лапам, и поднимает голову вверх, когда нюхает пирожки
+        headY = -1 - sniffAmt * 21;
+      } else if (mode === "grandmaCaught" || mode === "guiltyWalk") {
+        headY += 9;
+      } else if (mode === "eatBone" || mode === "winFeast") {
+        headY += Math.sin(animTime * 0.55) * 2.5;
+      }
+
+      ctx.save();
+      if (mode === "matSad") {
+        // Когда лежит наказанный — морда опущена вниз (+0.26 рад); когда нюхает — поднимает вверх (-0.36 рад)
+        ctx.translate(headX - 6, headY + 4);
+        ctx.rotate(0.26 - sniffAmt * 0.62);
+        ctx.scale(0.98, 1.12); // компенсируем приплюснутость лежачей позы, чтобы мордочка не была узкой
+        ctx.translate(-(headX - 6), -(headY + 4));
+      }
 
       circle(headX, headY, 18.5, "#18181b");
       circle(headX - 2, headY - 8, 13, "#222226");
-      // Небольшие мягкие блики на макушке и щеке делают шерсть объёмнее.
       ctx.strokeStyle = "rgba(151,111,83,0.38)";
       ctx.lineWidth = 1.2;
       ctx.lineCap = "round";
@@ -1375,20 +3866,164 @@
       ctx.quadraticCurveTo(headX - 8, headY + 1, headX - 3, headY + 2);
       ctx.stroke();
 
-      // Рыжая квадратная морда
+      // Рыжая морда (при победе — пухлые щёчки; на коврике — более полная и вздёрнутая вверх)
       ctx.fillStyle = "#c88a55";
-      ctx.beginPath();
-      ctx.roundRect(headX + 8, headY - 4, 20, 15, 6);
-      ctx.fill();
+      if (mode === "winFeast") {
+        const puff = 1 + Math.sin(animTime * 0.45) * 0.14;
+        ctx.beginPath();
+        ctx.roundRect(headX + 7, headY - 5, 22, 17, 8);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(headX + 16, headY + 6, 9 * puff, 7.5 * puff, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mode === "matSad") {
+        ctx.beginPath();
+        ctx.roundRect(headX + 7, headY - 6, 21, 17, 7);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(headX + 8, headY - 4, 20, 15, 6);
+        ctx.fill();
+      }
 
-      // Черный нос
-      circle(headX + 27, headY - 1, 4.5, "#09090b");
+      // Румянец блаженства на щёчке (когда ест косточку или пирожки)
+      if (mode === "eatBone" || mode === "winFeast") {
+        ctx.fillStyle = "rgba(255, 118, 148, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(headX + 12, headY + 4, 5.2, 3.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // Рыжая «бровка»
+      // Эмоции рта (ужас, шок, жевание косточки, пирожок в зубах!)
+      if (mode === "catShock") {
+        // Рот широко открыт от ужаса («ААА!»)
+        ctx.fillStyle = "#8a1c30";
+        ctx.beginPath();
+        ctx.ellipse(headX + 20, headY + 8, 6.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ff7c98";
+        ctx.beginPath();
+        ctx.ellipse(headX + 20, headY + 12, 4, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mode === "robotShock") {
+        // Волнистая гримаса «бззз»
+        ctx.strokeStyle = "#3a1b12";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(headX + 12, headY + 7);
+        ctx.lineTo(headX + 16, headY + 4);
+        ctx.lineTo(headX + 20, headY + 9);
+        ctx.lineTo(headX + 24, headY + 5);
+        ctx.stroke();
+      } else if (mode === "eatBone") {
+        // Радостно жующая пасть с высунутым розовым язычком!
+        const chompOpen = 3 + Math.abs(Math.sin(animTime * 0.6)) * 4.5;
+        ctx.fillStyle = "#7a2335";
+        ctx.beginPath();
+        ctx.ellipse(headX + 19, headY + 8, 6, chompOpen, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ff7a9c";
+        ctx.beginPath();
+        ctx.ellipse(headX + 21, headY + 10 + chompOpen * 0.35, 4.2, 4.8, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mode === "winFeast" && pieGrabbed()) {
+        // Румяный пирожок прямо в зубах у счастливого спаниеля!
+        const chewY = Math.sin(animTime * 0.45) * 2.2;
+        ctx.save();
+        ctx.translate(headX + 27, headY + 7 + chewY);
+        ctx.rotate(0.18 + Math.sin(animTime * 0.45) * 0.1);
+        ctx.fillStyle = "#d98a3c";
+        ctx.beginPath(); ctx.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#b5611d";
+        ctx.beginPath(); ctx.ellipse(0, -1, 8.5, 3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f2b872";
+        ctx.beginPath(); ctx.ellipse(-2.5, -2, 3.2, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // Чёрный нос (подрагивает и чуть приподнят, когда собака на коврике принюхивается к пирожкам!)
+      const noseTwitch = isSniffingPies ? Math.sin(animTime * 0.95) * 1.9 : 0;
+      const noseLift = mode === "matSad" ? (1.2 - sniffAmt * 3.4) : 0;
+      circle(headX + 27, headY - 1 + noseLift + noseTwitch, 4.7, "#09090b");
       circle(headX + 10, headY - 10, 3, "#d1935c");
 
-      // Глаз
-      if (dog.hiding) {
+      // ===== ГЛАЗА ПО РЕЖИМАМ =====
+      if (mode === "catShock" || (mode === "flee" && returnReason !== "robot")) {
+        // Огромные мультяшные глаза-блюдца с крошечным дрожащим зрачком!
+        circle(headX + 12, headY - 5, 6.2, "#ffffff");
+        ctx.strokeStyle = "#1a1410";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        circle(headX + 13 + Math.sin(animTime * 2) * 0.8, headY - 5, 1.8, "#09090b");
+      } else if (mode === "robotShock" || (mode === "flee" && returnReason === "robot")) {
+        // Головокружительные спиральки в глазах (@)!
+        circle(headX + 12, headY - 5, 5.6, "#ffffff");
+        ctx.strokeStyle = "#18181b";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        for (let a = 0; a < Math.PI * 3.5; a += 0.35) {
+          const r = a * 0.45;
+          const sx = headX + 12 + Math.cos(a + animTime * 0.35) * r;
+          const sy = headY - 5 + Math.sin(a + animTime * 0.35) * r;
+          if (a === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      } else if (mode === "eatBone") {
+        // Блаженно зажмуренные счастливые глаза-дуги (^ ^)
+        ctx.strokeStyle = "#2b190e";
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(headX + 11, headY - 3, 4.2, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+      } else if (mode === "matSad") {
+        if (isSniffingPies) {
+          // Мечтательно прикрытые глазки, когда ловит носом аромат пирожков
+          ctx.strokeStyle = "#2b190e";
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(headX + 11, headY - 4, 3.8, Math.PI * 1.15, Math.PI * 1.92);
+          ctx.stroke();
+        } else {
+          // Печальные большие глазки с опущенным веком и жалобной бровкой
+          circle(headX + 11.5, headY - 4.5, 4.6, "#24140b");
+          circle(headX + 13, headY - 5.6, 1.6, "#ffffff");
+          circle(headX + 10, headY - 3, 0.9, "#ffffff");
+          // Тяжёлое грустное веко
+          ctx.fillStyle = "#18181b";
+          ctx.beginPath();
+          ctx.moveTo(headX + 6.5, headY - 7.5);
+          ctx.lineTo(headX + 16.5, headY - 5.5);
+          ctx.lineTo(headX + 16, headY - 10);
+          ctx.lineTo(headX + 6.5, headY - 10);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#d1935c";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(headX + 6.5, headY - 10.5);
+          ctx.lineTo(headX + 15, headY - 8);
+          ctx.stroke();
+        }
+      } else if (mode === "grandmaCaught" || mode === "guiltyWalk") {
+        // Огромные влажные «щенячьи глазки» с двумя бликами — сама невинность!
+        circle(headX + 11.5, headY - 5, 5.4, "#24140b");
+        circle(headX + 13.2, headY - 6.8, 2.0, "#ffffff");
+        circle(headX + 9.6, headY - 3.2, 1.1, "#ffffff");
+        // Жалобно приподнятая рыжая бровка домиком
+        ctx.strokeStyle = "#d1935c";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(headX + 6, headY - 12);
+        ctx.lineTo(headX + 14, headY - 10);
+        ctx.stroke();
+      } else if (mode === "winFeast") {
+        // Глаза-сердечки от гастрономического восторга!
+        const pulse = 4.6 + Math.sin(animTime * 0.3) * 0.8;
+        drawHeartShape(headX + 11.5, headY - 3.5, pulse, "#ff477e");
+      } else if (dog.hiding) {
         ctx.strokeStyle = "#d1935c";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -1400,19 +4035,92 @@
         circle(headX + 12, headY - 6, 1, "#ffffff");
       }
 
-      // Отрисовка естественных ушей спаниеля
-      drawSpanielEars(headX, headY);
+      // Уши спаниеля
+      drawSpanielEars(headX, headY, mode, sniffAmt);
 
+      // ===== ДОПОЛНИТЕЛЬНЫЕ КОМИКС-ЭФФЕКТЫ У ГОЛОВЫ =====
+      if (isSniffingPies) {
+        // Нежные завитки аромата пирожков, втягивающиеся прямо в подрагивающий нос!
+        ctx.save();
+        for (let w = 0; w < 2; w++) {
+          const pull = ((animTime * 0.9 + w * 14) % 28) / 28;
+          const wx = headX + 54 - pull * 21;
+          const wy = headY - 7 + w * 7 + Math.sin(animTime * 0.25 + w) * 2;
+          const alpha = Math.sin(pull * Math.PI) * 0.85;
+          ctx.strokeStyle = `rgba(255, 250, 240, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(wx + 9, wy - 2);
+          ctx.quadraticCurveTo(wx + 4, wy + 3, wx - 2, wy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (mode === "grandmaCaught") {
+        // Комичный «невинный нимб» и капелька пота («Я? Какие пирожки?!»)
+        ctx.strokeStyle = "#ffd84d";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(headX - 2, headY - 27 + Math.sin(animTime * 0.25) * 1.5, 13, 3.8, -0.08, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#7dd3fc";
+        ctx.beginPath();
+        ctx.ellipse(headX - 15, headY - 12, 2.8, 4.6, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mode === "catShock") {
+        // Капли испуганного пота
+        ctx.fillStyle = "#7dd3fc";
+        ctx.beginPath();
+        ctx.ellipse(headX - 8, headY - 24, 3, 5, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(headX + 6, headY - 29, 2.6, 4.5, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mode === "robotShock" || (mode === "flee" && returnReason === "robot")) {
+        // 3 кружащиеся золотые звёздочки над головой
+        for (let s = 0; s < 3; s++) {
+          const ang = animTime * 0.18 + (s * Math.PI * 2) / 3;
+          const sx = headX + Math.cos(ang) * 18;
+          const sy = headY - 26 + Math.sin(ang) * 6;
+          drawStarShape(sx, sy, 5.2, s % 2 === 0 ? "#ffd84d" : "#fff099");
+        }
+      }
+
+      ctx.restore(); // закрываем transform головы
       ctx.restore();
     }
 
-    function drawScore() {
+        function drawScore() {
       ctx.fillStyle = "rgba(255,244,218,0.92)";
       ctx.beginPath(); ctx.roundRect(744, 18, 138, 34, 10); ctx.fill();
       ctx.strokeStyle = "#795035"; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = "#59402e"; ctx.font = "bold 17px Georgia";
       ctx.textAlign = "center";
+      const hurry = gameStarted && !win && time >= TIME_LIMIT_FRAMES - 30 * 60;
+      ctx.fillStyle = hurry && Math.floor(animTime / 20) % 2 === 0 ? "#c0392b" : "#59402e";
       ctx.fillText(`Время: ${formatGameTime(time)}`, 813, 41);
+      ctx.fillStyle = "#59402e";
+
+      // Оставшиеся попытки
+      ctx.fillStyle = "rgba(255,244,218,0.92)";
+      ctx.beginPath(); ctx.roundRect(744, 58, 138, 26, 10); ctx.fill();
+      ctx.strokeStyle = "#795035"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#59402e"; ctx.font = "bold 13px Georgia";
+      const livesLeft = Math.max(0, MAX_FORCED_RETURNS - forcedReturns);
+      ctx.textAlign = "left";
+      ctx.fillText("Попытки:", 754, 76);
+      for (let i = 0; i < MAX_FORCED_RETURNS; i++) {
+        const alive = i < livesLeft;
+        const px = 834 + i * 17, py = 71;
+        ctx.save();
+        ctx.globalAlpha = alive ? 1 : 0.35;
+        ctx.fillStyle = alive ? "#d98a3c" : "#9a9a9a";
+        ctx.beginPath(); ctx.ellipse(px, py, 7.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = alive ? "#b5611d" : "#7a7a7a";
+        ctx.beginPath(); ctx.ellipse(px, py - 1, 5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = alive ? "#f2b872" : "#c4c4c4";
+        ctx.beginPath(); ctx.ellipse(px - 2, py - 1.8, 2, 0.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.textAlign = "center";
 
       ctx.fillStyle = "rgba(255,244,218,0.94)";
       ctx.beginPath(); ctx.roundRect(890, 7, 158, 76, 10); ctx.fill();
@@ -1422,6 +4130,25 @@
       ctx.font = "bold 12px Georgia";
       ctx.fillText(`Рекорд очков: ${bestScore}`, 969, 46);
       ctx.fillText(`Лучшее время: ${bestTime ? formatGameTime(bestTime) : "--:--"}`, 969, 67);
+      ctx.textAlign = "left";
+
+      // Табличка с номером уровня (слева от таймера, в том же стиле)
+      ctx.fillStyle = "rgba(255,244,218,0.92)";
+      ctx.beginPath(); ctx.roundRect(636, 18, 102, 34, 10); ctx.fill();
+      ctx.strokeStyle = "#795035"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = level === 3 ? "#7a1f12" : level === 2 ? "#a63d2a" : "#59402e";
+      ctx.font = "bold 17px Georgia";
+      ctx.textAlign = "center";
+      ctx.fillText(`Уровень ${level}`, 687, 41);
+      if (level < MAX_LEVEL) {
+        const got = bonesCollected(), need = bonesNeeded();
+        ctx.fillStyle = "rgba(255,244,218,0.92)";
+        ctx.beginPath(); ctx.roundRect(636, 58, 102, 26, 10); ctx.fill();
+        ctx.strokeStyle = "#795035"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.font = "bold 13px Georgia";
+        ctx.fillStyle = got >= need ? "#3f7a3a" : "#59402e";
+        ctx.fillText(`🦴 ${Math.min(got, need)} / ${need}${got >= need ? " ✓" : ""}`, 687, 76);
+      }
       ctx.textAlign = "left";
     }
 
@@ -1440,13 +4167,101 @@
     }
 
     function update() {
+      animTime++;
+      updateParticles();
+
+      // Праздничные сердечки, крошки и нотки на столе после победы (первые 7 секунд)
+      if (win && !isWinDanceOver()) {
+        if (animTime % 18 === 0) {
+          spawnParticle({
+            x: dog.x + 18 + (Math.random() - 0.5) * 36,
+            y: dog.y - 36,
+            vx: (Math.random() - 0.5) * 0.7,
+            vy: -0.9 - Math.random() * 0.6,
+            life: 62, maxLife: 62,
+            kind: animTime % 36 === 0 ? "heart" : (animTime % 54 === 0 ? "note" : "sparkle"),
+            color: animTime % 36 === 0 ? "#ff5c8a" : (animTime % 54 === 0 ? "#8a4fff" : "#ffd84d"),
+            size: animTime % 54 === 0 ? 15 : 7.5
+          });
+        }
+        if (animTime % 14 === 0) {
+          spawnParticle({
+            x: dog.x + 56,
+            y: dog.y - 16,
+            vx: 0.8 + Math.random() * 1.4,
+            vy: -1.3 - Math.random() * 0.8,
+            life: 24, maxLife: 24,
+            kind: "crumb",
+            color: "#e6a452",
+            size: 3.5
+          });
+        }
+        return;
+      }
+
       if (!gameStarted || over) return;
       time++;
 
-      // Робот-пылесос непрерывно перемещается по большому ковру.
+      // GAME OVER по времени: 3 минуты
+      if (time >= TIME_LIMIT_FRAMES) {
+        over = true;
+        gameOver = true;
+        gameOverReason = "time";
+        stopTvAudio();
+        muteSfx();
+        playGameOver();
+        msg.textContent = "GAME OVER! Время вышло — 3 минуты прошли. Нажми «Начать заново» ↻";
+        return;
+      }
+
+      if (catAngryTimer > 0) catAngryTimer--;
+      if (cat2AngryTimer > 0) cat2AngryTimer--;
+      if (grandmaScoldTimer > 0) grandmaScoldTimer--;
+      if (boneEatTimer > 0) boneEatTimer--;
+
       updateRobotVacuum();
 
-      // Фоновые звуки бабушки: тихое похрапывание и негромкие щелчки спиц.
+      // Фаза 1 поимки бабушкой: «щенячьи глазки» с нимбом и грозящая спицей бабушка!
+      if (grandmaCatchTimer > 0) {
+        grandmaCatchTimer--;
+        dog.hiding = false;
+        dog.running = false;
+        dog.moving = false;
+        if (grandmaCatchTimer === 0) {
+          returningToMat = true;
+          returnReason = "grandma";
+          forcedReturns++;
+        }
+        return;
+      }
+
+      // Фаза 1 столкновения с кошкой: драматический диснеевский шок-прыжок перед бегством
+      if (catShockTimer > 0) {
+        catShockTimer--;
+        dog.hiding = false;
+        dog.running = false;
+        dog.moving = false;
+        if (catShockTimer === 0) {
+          returningToRug = true;
+        }
+        return;
+      }
+
+      // Фаза 1 столкновения с роботом: «разряд» и кувырок в воздухе перед бегством на коврик
+      if (robotShockTimer > 0) {
+        robotShockTimer--;
+        if (ROBOT_SHOCK_FRAMES - robotShockTimer === ROBOT_TOSS) playSplat();
+        dog.hiding = false;
+        dog.running = false;
+        dog.moving = false;
+        if (robotShockTimer === 0) {
+          returningToMat = true;
+          returnReason = "robot";
+          forcedReturns++;
+        }
+        return;
+      }
+
       if (grandma.state === "sleep" && time - lastSnoreTime > 95) {
         playSnore();
         lastSnoreTime = time;
@@ -1455,72 +4270,103 @@
         lastKnitTime = time;
       }
 
-      // После встречи с кошкой спаниель отступает на большой ковёр,
-      // откуда игрок может продолжить путь и обойти её снизу.
       if (returningToRug) {
         dog.hiding = false;
         dog.running = false;
         dog.moving = true;
         dog.dir = -1;
-        dog.y += (495 - dog.y) * 0.12;
-        if (dog.x > 540) {
-          dog.x -= 5;
-          if (time - lastStepTime > 10) { playStep(true); lastStepTime = time; }
-          msg.textContent = "Кошка не пропускает! Спаниель отступает на большой ковёр, чтобы обойти её. 🐈";
+        dog.y += (rugRetreat.y - dog.y) * 0.12;
+        if (dog.x > rugRetreat.x) {
+          dog.x -= 5.6;
+          if (animTime % 5 === 0) spawnDustPuff(dog.x, dog.y, 1);
+          if (time - lastStepTime > 8) { playStep(true); lastStepTime = time; }
+          msg.textContent = lastCatHit === 2
+            ? "Серая кошка не пропускает! Спаниель пятится назад, чтобы обойти её. 🐈‍⬛"
+            : "Кошка не пропускает! Спаниель отступает на большой ковёр, чтобы обойти её. 🐈";
         } else {
-          dog.x = 540;
-          dog.y = 495;
+          dog.x = rugRetreat.x;
+          dog.y = rugRetreat.y;
           dog.dir = 1;
           dog.moving = false;
           returningToRug = false;
           suspicion = 0;
-          msg.textContent = "Ты снова на большом ковре. Попробуй обойти рыжую кошку снизу! 🐾";
+          msg.textContent = lastCatHit === 2
+            ? "Попробуй обойти серую кошку сверху (↑)! 🐾"
+            : "Ты снова на большом ковре. Попробуй обойти рыжую кошку снизу! 🐾";
         }
         return;
       }
 
-      // Возврат на стартовый коврик, если спаниеля всё-таки поймали.
       if (returningToMat) {
         dog.hiding = false;
         dog.running = false;
         dog.moving = true;
-        dog.dir = -1;
+        dog.dir = returnReason === "robot" ? 1 : -1; // после робота летит задом: мордой к пирожкам
         dog.y += (472 - dog.y) * 0.08;
         if (dog.x > 88) {
-          dog.x -= 6;
+          dog.x -= returnReason === "robot" ? 8.5 : 6;
+          if (returnReason === "robot" && animTime % 5 === 0) spawnDustPuff(dog.x, dog.y, 1);
           if (time - lastStepTime > 9) {
             playStep(true);
             lastStepTime = time;
           }
-          msg.textContent = "Бабушка заметила тебя! Спаниель возвращается на свой коврик... 🐾";
+          msg.textContent = returnReason === "robot"
+            ? "Ой-ой! После кувырка от пылесоса спаниель удирает на свой коврик! 🤖💫"
+            : "Бабушка заметила тебя! Спаниель возвращается на свой коврик... 🐾";
         } else {
           dog.x = 88;
           dog.y = 472;
           dog.dir = 1;
           dog.moving = false;
           returningToMat = false;
+          returnReason = "";
+          restingSadOnMat = true;
           suspicion = 0;
           rugPauseUntil = 0;
           wasOnStartMat = false;
-          msg.textContent = "Ты снова на коврике. Ныряй стрелкой ↑ за мебель в центре!";
+          msg.textContent = "Спаниель грустно лёг на коврик и принюхивается к пирожкам... 🐾";
+          if (forcedReturns >= MAX_FORCED_RETURNS) {
+            over = true;
+            gameOver = true;
+            gameOverReason = "mat";
+            stopTvAudio();
+            muteSfx();
+            playGameOver();
+            msg.textContent = "GAME OVER! Спаниеля трижды отправили на коврик. Нажми «Начать заново» ↻";
+          } else {
+            const left = MAX_FORCED_RETURNS - forcedReturns;
+            msg.textContent += left === 1 ? " Осталась последняя попытка!" : " Осталось попыток: " + left + ".";
+          }
         }
         return;
       }
 
-      // Бабушка регулярно засыпает: сон, короткий взгляд, вязание и снова сон.
+      // Спаниель совсем рядом — бабушка сразу включает взгляд-радар
+      const distToGrandma = Math.hypot(dog.x - 815, dog.y - 350);
+      if (grandma.state !== "look" && dog.x <= 845 && distToGrandma < RADAR_NEAR_DIST && time >= radarCooldownUntil) {
+        grandma.state = "look";
+        grandma.timer = 0;
+        grandma.nextSwitch = RADAR_LOOK_FRAMES + Math.random() * 40;
+        playWakeUp();
+      }
+
       grandma.timer++;
       if (grandma.timer > grandma.nextSwitch) {
         grandma.timer = 0;
         if (grandma.state === "sleep") {
           grandma.state = "look";
-          grandma.nextSwitch = 85 + Math.random() * 30;
+          const nearGrandma = dog && Math.hypot(dog.x - 815, dog.y - 350) < 250;
+          grandma.nextSwitch = nearGrandma
+            ? (RADAR_LOOK_FRAMES + Math.random() * 40)  // вблизи смотрит долго
+            : (85 + Math.random() * 30);
           playWakeUp();
         } else if (grandma.state === "look") {
           grandma.state = "knit";
           grandma.nextSwitch = 125 + Math.random() * 45;
+          radarCooldownUntil = time + RADAR_COOLDOWN_FRAMES;
         } else {
           grandma.state = "sleep";
-          grandma.nextSwitch = 250 + Math.random() * 70;
+          grandma.nextSwitch = grandmaSleepFrames();
         }
       }
 
@@ -1541,7 +4387,6 @@
       const behindCurtains = !passed && isBehindCurtains(dog.x, dog.y);
       frozenByGrandma = !passed && !behindCurtains && grandma.state === "look" && isInsideGrandmaGaze(dog.x, dog.y);
 
-      // Не даём спаниелю шагнуть навстречу пылесосу: оцениваем следующую позицию.
       const intendedX = dog.x + ((movingRight ? 1 : 0) - (movingLeft ? 1 : 0)) * (passed ? 5.0 : 2.2);
       const intendedY = dog.y + ((movingDown ? 1 : 0) - (movingUp ? 1 : 0)) * 1.7;
       const robotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y - robotVacuum.y);
@@ -1549,14 +4394,16 @@
       const robotContact = !passed && robotDistance < 55;
       scaredByRobot = !passed && (robotDistance < 88 || predictedRobotDistance < 88);
       if (robotContact) {
-        returningToMat = true;
-        msg.textContent = "Ой! Спаниель столкнулся с роботом-пылесосом. Нужно вернуться на коврик! 🤖";
+        robotShockTimer = ROBOT_SHOCK_FRAMES;
+        returnReason = "robot";
+        playRobotZap();
+        playDogWhine(false);
+        spawnRobotSparks(dog.x, dog.y);
+        msg.textContent = "БЗЗ-БОИНГ! Робот-пылесос подбросил спаниеля в воздух! 🤖⚡💫";
         return;
       }
 
-      // Пока бабушка смотрит в сторону собаки, спаниель замирает даже за мебелью.
-      // При приближении пылесоса он тоже останавливается заранее.
-      const blocked = dog.hiding || rugPauseActive || frozenByGrandma || scaredByRobot;
+      const blocked = dog.hiding || rugPauseActive || frozenByGrandma;
       const speedX = passed ? 5.0 : 2.2;
       const speedY = 1.7;
       dog.moving = false;
@@ -1585,67 +4432,96 @@
       dog.x = Math.max(70, Math.min(975, dog.x));
       dog.y = Math.max(434, Math.min(510, dog.y));
 
-      // Каждая косточка съедается отдельно и приносит 10 очков.
-      const bonePositions = [{ x: 360, y: 495 }, { x: 540, y: 495 }];
       if (!passed) {
-        bonePositions.forEach((bone, index) => {
+        BONE_POSITIONS.forEach((bone, index) => {
           if (!boneEaten[index] && Math.hypot(dog.x - bone.x, dog.y - bone.y) < 38) {
             boneEaten[index] = true;
+            boneEatTimer = 54;
+            playBoneCrunch();
+            spawnBoneBurst(bone.x, bone.y);
             score += 10;
             if (score > bestScore) {
               bestScore = score;
               try { localStorage.setItem("spanielBestScore", String(bestScore)); } catch (e) {}
             }
-            msg.textContent = "Ням! Спаниель съел косточку и заработал 10 очков! 🦴 +10";
+            msg.textContent = "ХРУМ-ХРУМ! Спаниель в восторге от косточки! 🦴✨ +10";
           }
         });
       }
 
-      // Рыжая кошка — непроходимое препятствие. При встрече спаниель
-      // отступает на большой ковёр; обойти кошку можно по нижнему краю.
-      const catDistance = Math.hypot(dog.x - 696, dog.y - 454);
-      if (!passed && !returningToRug && catDistance < 53) {
-        returningToRug = true;
+      const cat2Distance = level === 3 ? Math.hypot(dog.x - CAT2.x, dog.y - CAT2.y) : Infinity;
+      if (!passed && !returningToRug && catShockTimer === 0 && cat2Distance < 53) {
+        catShockTimer = 42;
+        cat2AngryTimer = 115;
+        lastCatHit = 2;
+        rugRetreat = { x: 330, y: 472 };
         dog.moving = false;
-        msg.textContent = "МЯУ! Рыжая кошка не пропускает спаниеля. Нужно отступить на большой ковёр! 🐈";
+        dog.dir = 1;
+        playCatHiss();
+        playDogWhine(true);
+        msg.textContent = "Ш-Ш-Ш! Серая кошка тоже не любит собак! Спаниель подпрыгнул от ужаса! 🐈‍⬛💥";
         return;
       }
 
-      // Когда спаниель попадает на СВОЙ маленький коврик, он отдыхает 5 секунд.
-      // Большой центральный палас больше не запускает эту паузу.
+      const catDistance = Math.hypot(dog.x - 696, dog.y - 454);
+      if (!passed && !returningToRug && catShockTimer === 0 && catDistance < 53) {
+        catShockTimer = 42;
+        catAngryTimer = 115;
+        lastCatHit = 1;
+        rugRetreat = { x: 540, y: 495 };
+        dog.moving = false;
+        dog.dir = 1;
+        playCatHiss();
+        playDogWhine(true);
+        msg.textContent = "Ш-Ш-Ш! Кошка выгнула спину и замахнулась лапой! Спаниель подпрыгнул от ужаса! 🐈💥";
+        return;
+      }
+
       const onStartMatNow = !passed && isOnStartMat(dog.x, dog.y);
       if (onStartMatNow && !wasOnStartMat) {
         rugPauseUntil = Date.now() + 5000;
+        restingSadOnMat = true;
         dog.moving = false;
+      }
+      if (dog.moving || !onStartMatNow) {
+        restingSadOnMat = false;
       }
       wasOnStartMat = onStartMatNow;
 
-      // Пересчитываем препятствия после шага, чтобы остановиться сразу при входе в опасную зону.
       const currentRugPause = !passed && Date.now() < rugPauseUntil;
       const behindCurtainsAfterMove = !passed && isBehindCurtains(dog.x, dog.y);
       frozenByGrandma = !passed && !behindCurtainsAfterMove && grandma.state === "look" && isInsideGrandmaGaze(dog.x, dog.y);
       const actualRobotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y - robotVacuum.y);
       scaredByRobot = !passed && actualRobotDistance < 88;
       if (!passed && actualRobotDistance < 55) {
-        returningToMat = true;
+        robotShockTimer = ROBOT_SHOCK_FRAMES;
+        returnReason = "robot";
         dog.moving = false;
-        msg.textContent = "Ой! Спаниель столкнулся с роботом-пылесосом. Нужно вернуться на коврик! 🤖";
+        playRobotZap();
+        playDogWhine(false);
+        spawnRobotSparks(dog.x, dog.y);
+        msg.textContent = "БЗЗ-БОИНГ! Робот-пылесос подбросил спаниеля в воздух! 🤖⚡💫";
         return;
       }
-      if (currentRugPause || frozenByGrandma || scaredByRobot) dog.moving = false;
+      if (currentRugPause || frozenByGrandma) dog.moving = false;
 
-      // Если бабушка долго держит спаниеля в поле зрения, она его замечает.
       if (frozenByGrandma && !dog.hiding) {
-        suspicion = Math.min(100, suspicion + 1.2);
+        // Шкала заполняется за ~40 кадров (0,65 с) — быстрее самого короткого взгляда бабушки (46 кадров),
+        // поэтому если бабушка видит собаку, а та не спряталась (пробел), собака всегда уходит на коврик.
+        suspicion = Math.min(100, suspicion + 2.6);
         if (suspicion >= 100) {
-          returningToMat = true;
+          grandmaCatchTimer = 46;
+          grandmaScoldTimer = 120;
+          returnReason = "grandma";
           dog.moving = false;
-          msg.textContent = "Бабушка заметила спаниеля! Возвращаемся на коврик... 👀";
+          dog.dir = 1;
+          playGrandmaScold();
+          playDogWhine(true);
+          msg.textContent = "Ай-яй-яй! Бабушка погрозила спицей — спаниель виновато бредёт на коврик... 🥺🧶";
           return;
         }
       }
 
-      // Звуки движения.
       if (dog.moving && time - lastStepTime > (passed ? 8 : 14)) {
         playStep(passed);
         lastStepTime = time;
@@ -1662,16 +4538,16 @@
         (dog.x >= 565 && dog.x <= 675);
       const behindFurniture = inFurnitureX && dog.y < 454;
 
-      // Небольшая индикация опасности вместо автоматического наказания: нужно просто замереть.
       if (frozenByGrandma) {
         msg.textContent = "Бабушка оглянулась! Замри! Даже за мебелью нельзя шевелиться. 👀";
       } else if (currentRugPause) {
         suspicion = Math.max(0, suspicion - 1);
+        if (animTime % 140 === 96) playDogSniff();
         const secondsLeft = Math.max(1, Math.ceil((rugPauseUntil - Date.now()) / 1000));
-        msg.textContent = `Спаниель отдыхает на своём коврике. Подожди ещё ${secondsLeft} сек. 🐾`;
+        msg.textContent = `Спаниель грустно лежит на коврике и ловит носом запах пирожков... (${secondsLeft} сек.) 🐾`;
       } else if (scaredByRobot) {
         suspicion = Math.max(0, suspicion - 1);
-        msg.textContent = "Ой-ой! Робот-пылесос рядом! Спаниель испуганно замер... 🤖";
+        msg.textContent = "Ой-ой! Робот-пылесос совсем рядом! Осторожно, не столкнись! 🤖";
       } else {
         suspicion = Math.max(0, suspicion - 1.3);
         if (!passed) {
@@ -1695,7 +4571,6 @@
         }
       }
 
-      // После бабушки спаниель уже бежит к столику.
       if (passed && dog.x < 948) {
         if (time - lastDogSoundTime > 38) {
           playDogBark(1);
@@ -1707,7 +4582,6 @@
         msg.textContent = "ТЯВ-ТЯВ! УШИ ПО ВЕТРУ! БЕЖИМ К ПИРОЖКАМ! 🐾";
       }
 
-      // Финальный прыжок на низкий круглый столик.
       if (dog.x >= 948) {
         dog.x = 942;
         dog.y = 315;
@@ -1718,13 +4592,25 @@
         jump = 0;
         over = true;
         win = true;
-        // Рекорд времени обновляется только после успешного завершения миссии.
+        winAt = animTime;
         if (!bestTime || time < bestTime) {
           bestTime = time;
           try { localStorage.setItem("spanielBestTime", String(bestTime)); } catch (e) {}
         }
+        stopTvAudio();
+        muteSfx();
         playWinFanfare();
-        msg.textContent = "УРА! Спаниель запрыгнул на столик! Миссия выполнена! 🐶🎉";
+        const levelBtn = document.getElementById("levelButton");
+        const notEnough = level < MAX_LEVEL && !canAdvance();
+        levelBtn.textContent = level < MAX_LEVEL ? `Уровень ${level + 1} ➜` : "↺ Снова уровень 1";
+        levelBtn.style.display = notEnough ? "none" : "";
+        msg.textContent = notEnough
+          ? `Пирожки добыты, но косточек маловато: ${bonesCollected()} из ${bonesNeeded()}. Собери хотя бы ${bonesNeeded()}, чтобы открыть уровень ${level + 1}! Жми «Начать заново». 🦴`
+          : level === 1
+          ? "УРА! Уровень 1 пройден! Жми «Уровень 2» — там косточки спрятаны хитрее! 🐶🎉"
+          : level === 2
+          ? "УРА! Уровень 2 пройден! Жми «Уровень 3» — там тебя ждёт вторая кошка! 🐶🎉"
+          : "УРА! Все три уровня пройдены! Спаниель — настоящий мастер маскировки! 🐶🏆";
       }
     }
 
@@ -1748,23 +4634,52 @@
       ctx.clearRect(0, 0, 1060, 560);
       drawRoomAndBackFurniture();
       drawGrandma();
+      drawAroma(); // аромат поверх бабушки: видно, что он идёт от пирожков
+      // после 7 секунд праздника собака замирает: рисуем её в застывшем кадре
+      const realAnimTime = animTime;
+      if (isWinDanceOver()) animTime = winAt + WIN_DANCE_FRAMES;
       drawDog();
+      animTime = realAnimTime;
+      if (level === 3) drawCat(2);
       drawForegroundCoverOverlay();
-      drawCurtainsForeground();
+      drawParticles();
       drawSuspicionBar();
       drawScore();
 
+      if (gameOver) {
+        drawEndBanner("GAME OVER 😿", gameOverReason === "time"
+          ? "Время вышло: 3 минуты прошли..."
+          : "Спаниеля трижды отправили на коврик...");
+      }
       if (win) {
-        drawEndBanner("ПОБЕДА! 🐶", "Хитрый кокер-спаниель запрыгнул на круглый столик!");
+        drawEndBanner(`ПОБЕДА! Уровень ${level} 🐶`, level < MAX_LEVEL && !canAdvance()
+          ? `Косточек ${bonesCollected()} из ${bonesNeeded()} — уровень ${level + 1} пока закрыт`
+          : level < MAX_LEVEL
+          ? `Дальше — уровень ${level + 1}: жми кнопку под игрой!`
+          : "Хитрый кокер-спаниель запрыгнул на столик!");
       }
     }
 
-    function loop() {
-      update();
+    // Игровая логика идёт ровно 60 шагов в секунду по реальным часам, независимо от частоты кадров:
+    // если браузер рисует медленнее (нагрузка, звук, слабый компьютер), собака и робот не замедляются,
+    // а на мониторах 120–144 Гц игра не ускоряется.
+    const STEP_MS = 1000 / 60;
+    let lastFrameTs = 0;
+    let stepAcc = 0;
+    function loop(ts) {
+      if (!lastFrameTs) lastFrameTs = ts;
+      stepAcc += Math.min(250, ts - lastFrameTs); // после сворачивания вкладки не «догоняем» больше 0,25 с
+      lastFrameTs = ts;
+      let steps = 0;
+      while (stepAcc >= STEP_MS && steps < 8) {
+        update();
+        stepAcc -= STEP_MS;
+        steps++;
+      }
       draw();
       requestAnimationFrame(loop);
     }
-    loop();
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
