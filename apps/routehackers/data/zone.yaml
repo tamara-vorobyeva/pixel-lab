@@ -1,0 +1,11 @@
+name: Hackescher Markt, Berlin
+center_lat: 52.5226808
+center_lon: 13.4023418
+radius_m: 1000
+center_osm: osm_node_3867910430
+source:
+  name: OpenStreetMap via Geofabrik berlin-latest.osm.pbf
+  url: https://download.geofabrik.de/europe/germany/berlin-latest.osm.pbf
+  license: ODbL
+  extract_timestamp: '2026-10-25T21:21:21Z'
+  processed_on: '2026-10-26'

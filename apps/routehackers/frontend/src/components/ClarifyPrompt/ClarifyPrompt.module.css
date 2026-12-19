@@ -1,0 +1,114 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-12);
+  width: min(480px, 100%);
+}
+
+.card {
+  position: relative;
+  width: 100%;
+  padding: var(--s-12) var(--s-16);
+  border-radius: var(--r-20);
+  background: color-mix(in srgb, var(--c-sky-deep) 78%, transparent);
+  border: var(--border-w) solid var(--c-line-on-sky);
+  color: var(--c-on-sky);
+}
+
+.close {
+  position: absolute;
+  top: var(--s-4);
+  right: var(--s-4);
+  display: grid;
+  place-items: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  border: 0;
+  background: transparent;
+  color: var(--c-on-sky);
+}
+.close:hover { color: var(--c-accent-on-sky); }
+
+.question {
+  padding-right: var(--hit-min);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-medium);
+  margin-bottom: var(--s-8);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+}
+
+.option {
+  min-height: var(--hit-min);
+  padding: 0 var(--s-16);
+  border-radius: var(--r-pill);
+  border: var(--border-w) solid var(--c-on-sky);
+  background: transparent;
+  color: var(--c-on-sky);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-medium);
+  transition:
+    background-color var(--t-base) var(--ease-out),
+    color var(--t-base) var(--ease-out);
+}
+
+.option:hover,
+.option[data-state='on'] {
+  background: var(--c-accent-on-sky);
+  border-color: var(--c-accent-on-sky);
+  color: var(--c-accent-on-sky-ink);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
+  margin-top: var(--s-4);
+}
+
+.hint {
+  font-size: var(--fs-14);
+  line-height: 20px;
+  color: var(--c-on-sky-2);
+}
+
+.skipOne,
+.skip {
+  min-height: var(--hit-min);
+  padding: 0 var(--s-12);
+  border: 0;
+  background: transparent;
+  color: var(--c-on-sky);
+  font-size: var(--fs-14);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.skipOne:hover,
+.skip:hover {
+  color: var(--c-accent-on-sky);
+}
+
+/* Главная кнопка экрана: салатовая. */
+.go {
+  width: 100%;
+  min-height: var(--h-ctl-l);
+  padding: 0 var(--s-24);
+  border: 0;
+  border-radius: var(--r-16);
+  background: var(--c-lime);
+  color: var(--c-lime-ink);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-medium);
+  transition: filter var(--t-fast) var(--ease-out);
+}
+
+.go:hover {
+  filter: brightness(0.95);
+}

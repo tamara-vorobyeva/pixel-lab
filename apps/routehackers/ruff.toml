@@ -1,0 +1,5 @@
+# Linter for CI (CLAUDE.md section 8: new dependency approved by PM, ruff 0.17.3 is pinned in the workflow).
+# Only real defects: syntax errors and pyflakes (unused imports/variables, undefined names).
+target-version = "py312"
+[lint]
+select = ["E9", "F"]

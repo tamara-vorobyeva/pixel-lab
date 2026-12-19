@@ -1,0 +1,241 @@
+/* ==========================================================================
+   СО!звездие — tokens.css (прототип AI-функции для Островка)
+   Происхождение значений:
+     [site]   — снято с ostrovok.ru через DevTools (computed styles / :root), 21.10.2026
+     [screen] — приблизительно по скриншотам, не измерено
+     [proto]  — новое для прототипа, выведено из [site]-значений; НЕ фирменное
+   ========================================================================== */
+
+/* Шрифты: Spoof и PT Root UI Web — проприетарные, файлов нет.
+   Имя бренд-шрифта стоит первым (сработает, если установлен), далее замена. */
+@import url("https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap");
+
+:root {
+  /* ---------- Цвет: бренд ---------- */
+  --c-blue:            #0E41D2;            /* [site] --p-primary */
+  --c-blue-hover:      rgb(6, 54, 200);    /* [site] */
+  --c-blue-active:     rgb(0, 23, 176);    /* [site] */
+  --c-blue-soft:       #E3EBFD;            /* [site] secondary bg */
+  --c-blue-tint:       rgba(14, 65, 210, .1); /* [site] --selected-bg */
+  --c-lime:            #ACEF81;            /* [site] hero / кнопка «Подписаться» */
+  --c-lime-ink:        #0D41D2;            /* [site] текст на салатовом */
+  --c-lime-soft:       #EBF9E1;            /* [proto] светло-салатовая заливка: преимущества отеля */
+
+  /* ---------- Цвет: нейтральные ---------- */
+  --c-ink:             #2D3137;            /* [site] --text */
+  --c-ink-2:           #868686;            /* [site] --text-secondary (контраст 3.5:1 — только для крупного текста и декора) */
+  --c-ink-muted:       color-mix(in srgb, var(--c-ink) 74%, var(--c-surface)); /* [proto] вторичный текст, контраст ≥ 4.5:1 */
+  --c-line:            #E5E5E5;            /* [site] --border, --field-border */
+  --c-surface:         #FFFFFF;            /* [site] --block-bg */
+  --c-surface-2:       #F4F4F4;            /* [site] --block-bg-secondary */
+  --c-shadow:          rgba(45, 49, 55, .3); /* [site] --shadow */
+
+  /* ---------- Цвет: статусы ---------- */
+  --c-alert-bg:        #FCEAEA;            /* [site] */
+  --c-success-bg:      #DCEFD3;            /* [site] */
+  --c-warning-bg:      #F6E4CE;            /* [site] */
+  --c-highlight-bg:    #FFF8E6;            /* [site] */
+  --c-danger:          rgb(206, 33, 33);   /* [site] */
+  --c-success-ink:     #2E8B0F;            /* [screen] «Бесплатная отмена» */
+  --c-rating:          #45A315;            /* [screen] бейдж 9,6 */
+  --c-orange:          #FF7A1A;            /* [proto] яркий оранжевый: экран поиска соло-путешественника */
+  --c-orange-deep:     #FF5E00;            /* [proto] низ градиента */
+  --c-orange-ink:      #B34700;            /* [proto] текст/рамка на светлом */
+  --c-orange-soft:     #FFE9D6;            /* [proto] подложка */
+  --c-star:            #F5A100;            /* [screen] звёзды отеля */
+
+  /* ---------- Цвет: AI-режим «ночное небо» [proto] ---------- */
+  --c-sky:             var(--c-blue-active);           /* фон AI-сцены */
+  --c-sky-deep:        #00118A;                         /* [proto] низ градиента сцены */
+  --c-glow:            var(--c-lime);                   /* точки-звёзды */
+  --c-chip-grad-a:     #3F8CFF;                         /* градиент плашек на тёмной сцене: голубой → синий → лиловый (без розового) */
+  --c-chip-grad-b:     #5F6BFA;
+  --c-chip-must-a:     #6FD2FF;                         /* обязательные плашки на тёмной сцене: переливающийся голубой с каплей синевы */
+  --c-chip-must-b:     #A5E6FF;
+  --c-chip-must-c:     #5B9BFF;
+  --c-chip-wish-a:     #FFFFFF;                         /* желательные: почти белый */
+  --c-chip-wish-b:     #EEF4FF;
+  --c-chip-grad-c:     #8F72F0;
+  --c-teal:            #1FB6A6;                         /* [proto] морская волна: глобус на кнопке голоса */
+  --c-glow-halo:       rgba(172, 239, 129, .45);        /* [proto] ореол точки */
+  --c-on-sky:          #FFFFFF;
+  --c-on-sky-2:        rgba(255, 255, 255, .68);        /* [proto] вторичный текст на небе */
+  --c-chip-on-sky:     rgba(255, 255, 255, .14);        /* [proto] плашка критерия */
+  --c-assumed:         rgba(255, 255, 255, .42);        /* [proto] «предположение по умолчанию» */
+  --c-line-on-sky:     rgba(255, 255, 255, .32);        /* [proto] границы на «ночном» фоне */
+  --c-on-sky-faint:    rgba(255, 255, 255, .08);        /* [proto] подложка карточек на небе */
+  --c-accent-on-sky:   var(--c-lime);                   /* [proto] акцент на небе: кнопки, фокус, «обязательное» */
+  --c-accent-on-sky-ink: var(--c-lime-ink);
+  --c-mic-ink:         var(--c-sky-deep);
+
+  /* ---------- Достоверность данных [proto] ----------
+     ТЗ: «Факты, выводы AI и неизвестные характеристики должны быть визуально различимы».
+     Различие кодируется формой маркера + подписью, не только цветом. */
+  --ev-fact:        var(--c-ink);        /* ● сплошная точка — подтверждено каталогом/API */
+  --ev-fact-mark:   var(--c-success-ink);
+  --ev-inferred:    var(--c-blue);       /* ◐ полузалитая — вывод AI из отзывов, с цитатой */
+  --ev-inferred-bg: var(--c-blue-soft);
+  --ev-unknown:     var(--c-ink-2);      /* ○ контур — «неизвестно», без балла */
+  --ev-unknown-bg:  var(--c-surface-2);
+  --ev-conflict-bg: var(--c-warning-bg); /* компромисс: «на €24 выше бюджета» */
+
+  /* ---------- Обязательное vs пожелание [proto] ---------- */
+  --req-must-bg:    var(--c-blue);       /* обязательное: залитый тег */
+  --req-must-ink:   #FFFFFF;
+  --req-wish-bg:    transparent;         /* пожелание: контурный тег */
+  --req-wish-line:  var(--c-blue);
+
+  /* ---------- Цена (ТЗ: диапазоном и неярко) ---------- */
+  --price-ink:      var(--c-ink-muted);  /* [proto] вместо фирменного синего цены; неярко, но AA */
+
+  /* ---------- Акцент персоны [proto] ----------
+     ТЗ: цвета «определятся после макета» — пока только в пределах фирменной палитры. */
+  --persona-accent: var(--c-blue);       /* переопределяется атрибутом data-persona */
+
+  /* ---------- Типографика ---------- */
+  --f-display: "Spoof", "Onest", system-ui, sans-serif;            /* [site] имя; Onest — замена */
+  --f-text:    "PT Root UI Web", "Onest", Helvetica, Arial, sans-serif; /* [site] имя; Onest — замена */
+
+  --fs-11: 11px;  /* ссылка «подробнее» на карточке */
+  --fs-12: 12px;  /* [site] --t-fontsize-xs */
+  --fs-14: 14px;  /* [site] --t-fontsize-sm */
+  --fs-16: 16px;  /* [site] --t-fontsize-md, база body */
+  --fs-18: 18px;  /* [site] название отеля в карточке */
+  --fs-20: 20px;  /* [site] --t-fontsize-lg */
+  --fs-24: 24px;  /* [screen] цена в выдаче */
+  --fs-36: 36px;  /* [site] заголовок секции (Spoof) */
+  --fs-48: 48px;  /* [site] hero (Spoof) */
+
+  --lh-16: 22px;  /* [site] */
+  --lh-18: 22px;  /* [site] */
+  --lh-20: 24px;  /* [site] */
+  --lh-36: 40px;  /* [site] */
+  --lh-48: 52px;  /* [site] */
+
+  --fw-regular: 400; /* [site] */
+  --fw-medium:  500; /* [site] кнопки, табы, hero */
+  --fw-input:   480; /* [site] текст в полях (variable weight) */
+  --fw-bold:    700; /* [site] */
+
+  /* ---------- Скругления ---------- */
+  --r-4:  4px;   /* [site] --t-radius-2xs */
+  --r-8:  8px;   /* [site] --t-radius-sm */
+  --r-12: 12px;  /* [site] кнопка S, --t-radius-md */
+  --r-16: 16px;  /* [site] поля, кнопка L, табы */
+  --r-20: 20px;  /* [site] --t-radius-lg */
+  --r-24: 24px;  /* [site] карточки отелей, USP */
+  --r-pill: 999px; /* [proto] плашки критериев */
+
+  /* ---------- Размеры контролов ---------- */
+  --h-ctl-s: 40px;  /* [site] Button size S */
+  --h-ctl-m: 48px;  /* [site] контейнер табов */
+  --h-ctl-l: 56px;  /* [site] поле поиска, кнопка «Найти» */
+  --hit-min: 44px;  /* [proto] минимальная зона касания */
+  --border-w: 1px;  /* [site] фактически 0.67px (1px при DPR 1.5) */
+
+  /* ---------- Отступы (шаг 4) [proto] ---------- */
+  --s-4: 4px; --s-8: 8px; --s-12: 12px; --s-16: 16px;
+  --s-20: 20px; --s-24: 24px; --s-28: 28px; --s-32: 32px; --s-48: 48px;
+  /* 28px и 32px совпадают с [site]: padding USP-карточки и боковой отступ галереи */
+
+  /* ---------- Движение ---------- */
+  /* Микро-взаимодействия: строго < 300 мс */
+  --t-fast:   150ms;
+  --t-base:   220ms;
+  --t-slow:   280ms;
+  --ease-out:    cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+
+  /* Хореография голосового поиска (сюжетная анимация, не микро) */
+  --seq-chip-in:     240ms;  /* появление плашки */
+  --seq-chip-jitter: 140ms;  /* макс. случайная задержка между плашками */
+  --seq-collapse:    200ms;  /* плашка → точка */
+  --seq-travel:      700ms;  /* точки летят в силуэт острова */
+  --seq-travel-jit:  180ms;  /* разброс старта полёта */
+  --seq-search-loop: 1600ms; /* период «маяка» поиска */
+  --seq-globe-turn:  6000ms; /* [proto] полный оборот шара на базовой скорости */
+  --seq-globe-settle: 600ms; /* [proto] замедление до остановки на месте назначения */
+  --globe-size:      min(72vw, 360px); /* [proto] */
+  --globe-line:      rgba(255, 255, 255, .12); /* [proto] меридианы */
+  --seq-card-in:     260ms;  /* появление карточки */
+  --seq-island-hold: 1500ms; /* остров с пальмой после поиска: держим в любом сценарии */
+  --seq-card-step:   60ms;   /* шаг каскада карточек */
+
+  --dot-size: 6px;           /* [proto] */
+  --dot-glow: 0 0 6px 2px var(--c-glow-halo), 0 0 14px 4px rgba(172,239,129,.18);
+}
+
+/* Персоны: меняется только акцент и плотность, не палитра целиком */
+[data-persona="business"] { --persona-accent: var(--c-blue-active); --persona-surface: var(--c-surface-2); --persona-bg: var(--c-surface); }
+[data-persona="family"]   { --persona-accent: var(--c-blue); --persona-surface: var(--c-surface-2); --persona-bg: var(--c-surface); }
+[data-persona="solo"]     { --persona-accent: var(--c-blue); --persona-surface: var(--c-surface-2); --persona-bg: var(--c-surface); }
+
+/* Уважение к prefers-reduced-motion: сюжет сворачивается в кроссфейд */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --seq-chip-in: 0ms; --seq-chip-jitter: 0ms; --seq-collapse: 0ms;
+    --seq-travel: 0ms; --seq-travel-jit: 0ms; --seq-card-step: 0ms;
+    --seq-card-in: 120ms; --seq-island-hold: 800ms; --t-base: 120ms; --t-slow: 120ms;
+  }
+}
+
+/* ---------- Базовые утилиты ---------- */
+.num   { font-variant-numeric: tabular-nums; }
+.balance { text-wrap: balance; }
+.pretty  { text-wrap: pretty; }
+
+/* ---------- Ключевые кадры хореографии ---------- */
+@keyframes chip-in {
+  from { opacity: 0; transform: translate(var(--dx, 0), var(--dy, 8px)) scale(.92); }
+  to   { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes chip-collapse { /* текст гаснет, плашка сжимается в точку */
+  to { opacity: 1; width: var(--dot-size); height: var(--dot-size);
+       padding: 0; color: transparent; background: var(--c-glow);
+       box-shadow: var(--dot-glow); border-radius: 50%; }
+}
+@keyframes dot-twinkle {
+  0%, 100% { opacity: .85; } 50% { opacity: 1; transform: scale(1.25); }
+}
+@keyframes beacon { /* луч поиска вокруг острова */
+  from { transform: rotate(0turn); } to { transform: rotate(1turn); }
+}
+@keyframes globe-in {          /* шар проявляется из собравшихся точек */
+  from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; }
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes listen-wave {
+  0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); }
+}
+@keyframes swipe-out-left {   /* Tinder: отклонить */
+  to { opacity: 0; transform: translateX(-120%) rotate(-8deg); }
+}
+@keyframes card-vanish {      /* карточка №2 тихо исчезла: мест не стало */
+  to { opacity: 0; transform: scale(.96); }
+}
+
+/* Иконка критерия: мягкий квадрат с плавной линией [proto] */
+.crit-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-8);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* Иконка критерия: мягкий квадрат с плавной линией [proto] */
+.crit-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-8);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}

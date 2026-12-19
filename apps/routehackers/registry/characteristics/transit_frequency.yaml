@@ -1,0 +1,26 @@
+key: transit_frequency
+title: "Общественный транспорт"
+description: "Сколько рейсов в час у ближайших остановок (U-, S-Bahn, трамвай, автобус) днём и ночью"
+scope: hotel
+value_type: number
+unit: "trips/h"
+methods: ["open_data"]
+sources: ["vbb_gtfs"]
+tools:
+  open_data: {tool: gtfs_stop_frequency, params: {"radius_m": 500, "night_hours": [0, 5], "day_hours": [8, 20], "weekday": "weekday"}}
+depends_on: []
+scoring:
+  higher_is_better: true
+  good: 78.8   # P10/P90 зоны, 2026-10-26 (стартовое значение R-34: 12)
+  bad: 25.0   # P10/P90 зоны, 2026-10-26 (стартовое значение R-34: 0)
+# из таблицы (как считать уверенность): open_data GTFS: 0,9; OSM: 0,7
+confidence_rules:
+  open_data:
+    - {when: {}, value: 0.9, basis: "Расписание VBB GTFS: рейсы в час у остановок в радиусе"}
+  min_completeness: 0.5
+conflict_tolerance: 0.3
+ttl_days: 30
+hotelier_question: null
+hotelier_role: value
+query_synonyms: ["метро", "U-Bahn", "S-Bahn", "остановка", "!транспорт", "общественный транспорт", "ночной транспорт", "!трамвай", "!автобус", "!электричка", "без машины", "!трамвайн"]
+persona_relevance: {"business": "medium", "family": "medium", "solo": "high"}

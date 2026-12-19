@@ -1,0 +1,11 @@
+hotel_id: osm_node_858215944
+name: "Gästehaus der Humboldt-Universität zu Berlin"
+demo_scenario: false
+approved_by_pm: true
+written_by: "Analyst"
+written_on: "2026-10-26"
+answer_text: >
+  Номера у нас двух типов: «Одноместный» и «Двухместный». Двухместные выходят на Tucholskystraße и на
+  Ziegelstraße, одноместные во двор. Шумоизоляции окон у нас нет, окна обычные, зато улицы небольшие,
+  и ночью слышны разве что редкие машины. Гости у нас приезжие преподаватели, и на тишину
+  пока никто не жаловался.

@@ -1,0 +1,5 @@
+key: family
+title: Семья
+weights: {kids_infra_nearby: 0.5, quiet_night: 0.22, soundproofing: 0.10, green_nearby: 0.06, transit_frequency: 0.06, food_nearby: 0.06}
+demo_weights: {price: 0}       # R-30: цена в балле не участвует  # R-46: soundproofing 0.10 из quiet_night
+defaults: {dates: nearest_weekend, guests: 3}

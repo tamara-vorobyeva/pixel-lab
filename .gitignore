@@ -35,4 +35,15 @@ service-account*.json
 .claude/
 # CLAUDE.md  ← раскомментируйте, если не хотите публиковать инструкции для Claude
 
-# Настройки
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Секреты хакатона
+secrets.env.age
+
+# Данные routehackers
+# apps/routehackers/data/

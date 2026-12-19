@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" font-family="Inter, Segoe UI, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Как ранжируются отели</title>
+  <desc id="d">Запрос проходит этап A (отбор), затем этап B (балл по весам персоны); подтверждённые отели идут выше неподтверждённых; первые пять образуют подборку «Созвездие».</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5b6472"/>
+    </marker>
+    <style>
+      .box{fill:#ffffff;stroke:#c9ced6;stroke-width:1.5}
+      .accent{fill:#eef3ff;stroke:#4a6cf7;stroke-width:1.5}
+      .warn{fill:#fff7e8;stroke:#d9922b;stroke-width:1.5}
+      .muted{fill:#f4f5f7;stroke:#c9ced6;stroke-width:1.5}
+      .h{font-size:17px;font-weight:700;fill:#1d2330}
+      .s{font-size:13px;fill:#3b4352}
+      .xs{font-size:11.5px;fill:#5b6472}
+      .f{font-size:15px;font-weight:700;fill:#1d2330}
+      .ln{stroke:#5b6472;stroke-width:1.6;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="960" height="560" fill="#fafbfc"/>
+  <text x="32" y="40" class="h" font-size="22">Как из 56 отелей зоны получается «Созвездие»</text>
+
+  <!-- query -->
+  <rect x="32" y="70" width="190" height="96" rx="10" class="box"/>
+  <text x="48" y="96" class="h">Запрос</text>
+  <text x="48" y="118" class="s">голос или текст →</text>
+  <text x="48" y="136" class="s">плашки критериев</text>
+  <text x="48" y="154" class="xs">обязательно / желательно</text>
+  <path d="M222 118 H262" class="ln"/>
+
+  <!-- stage A -->
+  <rect x="264" y="70" width="300" height="186" rx="10" class="accent"/>
+  <text x="280" y="96" class="h">Этап A — отбор</text>
+  <text x="280" y="120" class="s">Исключаем только подтверждённое</text>
+  <text x="280" y="138" class="s">несоответствие:</text>
+  <text x="292" y="160" class="s">• не тот тип размещения</text>
+  <text x="292" y="180" class="s">• дороже обязательного бюджета</text>
+  <text x="292" y="200" class="s">• ● данные есть и не подходят</text>
+  <text x="280" y="230" class="xs">Нет данных ○, конфликт ⚠ или вывод ◐ —</text>
+  <text x="280" y="246" class="xs">не исключаем, а помечаем «не подтверждено»</text>
+
+  <!-- excluded -->
+  <path d="M414 256 V292" class="ln"/>
+  <rect x="334" y="294" width="160" height="44" rx="10" class="muted"/>
+  <text x="350" y="321" class="s">Исключено</text>
+
+  <path d="M564 160 H604" class="ln"/>
+
+  <!-- stage B -->
+  <rect x="606" y="70" width="322" height="186" rx="10" class="accent"/>
+  <text x="622" y="96" class="h">Этап B — балл</text>
+  <text x="622" y="124" class="f">Σ вес × значение × уверенность</text>
+  <text x="622" y="150" class="s">вес — профиль персоны (Соло, Семья, Бизнес)</text>
+  <text x="622" y="170" class="s">значение 0–1 — шкала из реестра (YAML)</text>
+  <text x="622" y="190" class="s">уверенность — правило источника</text>
+  <text x="622" y="214" class="xs">○ неизвестно = 0, а не максимум</text>
+  <text x="622" y="232" class="xs">номер: балл лучшего номера или стороны</text>
+  <text x="622" y="248" class="xs">цена в балл не входит (демо-данные)</text>
+
+  <!-- conflict -->
+  <rect x="606" y="276" width="322" height="104" rx="10" class="warn"/>
+  <text x="622" y="300" class="h">⚠ Конфликт источников</text>
+  <text x="622" y="322" class="s">шумовая карта ≠ расчёт по OSM:</text>
+  <text x="622" y="342" class="s">не усредняем — берём худшее значение</text>
+  <text x="622" y="360" class="s">и меньшую уверенность, спрашиваем отель</text>
+  <path d="M767 256 V274" stroke="#d9922b" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+
+  <!-- order -->
+  <path d="M767 380 V410" class="ln"/>
+  <rect x="32" y="412" width="896" height="124" rx="10" class="box"/>
+  <text x="48" y="438" class="h">Порядок выдачи — один список</text>
+
+  <rect x="48" y="452" width="420" height="68" rx="8" class="accent"/>
+  <text x="62" y="476" class="s" font-weight="700">1. Подтверждено</text>
+  <text x="62" y="496" class="xs">сначала в бюджете, потом дороже бюджета (если он желательный);</text>
+  <text x="62" y="512" class="xs">внутри — по баллу, при равном балле дешевле выше</text>
+
+  <rect x="484" y="452" width="200" height="68" rx="8" class="warn"/>
+  <text x="498" y="476" class="s" font-weight="700">2. Не подтверждено</text>
+  <text x="498" y="496" class="xs">ниже подтверждённых,</text>
+  <text x="498" y="512" class="xs">действие «спросить отель»</text>
+
+  <rect x="700" y="452" width="212" height="68" rx="8" fill="#1d2330"/>
+  <text x="714" y="478" font-size="15" font-weight="700" fill="#ffffff">«Созвездие» = места 1–5</text>
+  <text x="714" y="500" font-size="12" fill="#d6dbe4">«Другие отели» — все</text>
+  <text x="714" y="515" font-size="12" fill="#d6dbe4">остальные, тот же порядок</text>
+</svg>

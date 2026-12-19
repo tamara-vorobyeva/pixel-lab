@@ -1,0 +1,228 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit-min);
+  max-width: 100%;
+  border-radius: var(--r-pill);
+  border: var(--border-w) solid transparent;
+  font-size: var(--fs-14);
+  font-weight: var(--fw-medium);
+  line-height: 20px;
+  transition:
+    background-color var(--t-base) var(--ease-out),
+    border-color var(--t-base) var(--ease-out),
+    color var(--t-base) var(--ease-out);
+}
+
+.label,
+.remove {
+  position: relative;
+  z-index: 1;
+  min-height: var(--hit-min);
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: 0 var(--s-4) 0 var(--s-8);
+  border-radius: var(--r-pill) 0 0 var(--r-pill);
+  min-width: 0;
+  text-align: left;
+}
+
+.text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto {
+  flex: none;
+  padding: 0 var(--s-8);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-12);
+  line-height: 18px;
+  font-weight: var(--fw-regular);
+  border: var(--border-w) solid currentColor;
+  opacity: 0.8;
+}
+
+.remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-min);
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  opacity: 0.75;
+}
+
+.remove:hover,
+.label:hover {
+  opacity: 1;
+}
+
+/* ---------- Ночь: плашки-«голограммы» поверх AI-сцены ---------- */
+:global([data-theme='night']) .tag {
+  position: relative;
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  text-shadow: 0 0 8px var(--c-glow-halo);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Бегущий блик и тонкая «растровая» сетка — голографический эффект. */
+:global([data-theme='night']) .tag::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 3px),
+    linear-gradient(105deg, transparent 35%, rgba(172, 239, 129, 0.28) 50%, transparent 65%);
+  background-size: auto, 250% 100%;
+  animation: holo-sweep 3.2s linear infinite;
+  pointer-events: none;
+}
+
+:global([data-theme='night']) .must {
+  background: linear-gradient(110deg, var(--c-chip-must-a), var(--c-chip-must-b), var(--c-chip-must-c), var(--c-chip-must-b), var(--c-chip-must-a));
+  background-size: 250% 100%;
+  animation: chip-shimmer 6s ease-in-out infinite;
+  border-color: rgba(255, 255, 255, 0.7);
+  color: var(--c-sky-deep);
+  text-shadow: none;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c-chip-must-a) 55%, transparent);
+}
+
+:global([data-theme='night']) .wish {
+  background: linear-gradient(120deg, var(--c-chip-wish-a), var(--c-chip-wish-b));
+  border-color: rgba(255, 255, 255, 0.9);
+  color: var(--c-sky-deep);
+  text-shadow: none;
+  box-shadow: none;
+}
+
+@keyframes chip-shimmer {
+  0%, 100% {
+    background-position: 0% 0;
+  }
+  50% {
+    background-position: 100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global([data-theme='night']) .must {
+    animation: none;
+  }
+}
+
+/* Значение по умолчанию: белая плашка с пунктиром, как на втором экране. */
+:global([data-theme='night']) .assumed {
+  background: var(--c-surface);
+  border: var(--border-w) dashed var(--c-ink-2);
+  color: var(--c-ink-2);
+  text-shadow: none;
+  box-shadow:
+    0 3px 8px var(--c-shadow),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.06);
+}
+
+/* Демо «нажимает» на плашку или переключатель: яркая рамка вокруг того, что нажимается. */
+:global([data-demo-tap]) {
+  outline: 3px solid var(--c-lime);
+  outline-offset: 3px;
+}
+
+/* Умолчания без «растра» и размытия: даты и гости должны читаться на телефоне. */
+:global([data-theme='night']) .assumed::before {
+  display: none;
+}
+
+@keyframes holo-sweep {
+  from {
+    background-position: 0 0, 160% 0;
+  }
+  to {
+    background-position: 0 0, -60% 0;
+  }
+}
+
+/* ---------- День (результаты) ---------- */
+:global([data-theme='day']) .must {
+  background: var(--req-must-bg);
+  color: var(--req-must-ink);
+}
+
+:global([data-theme='day']) .wish {
+  box-shadow: 0 2px 5px var(--c-shadow);
+  background: var(--req-wish-bg);
+  border-color: var(--req-wish-line);
+  color: var(--c-blue);
+}
+
+/* Значение по умолчанию: белая «выпуклая» плашка с тенью, чтобы было видно, что её можно нажать. */
+:global([data-theme='day']) .assumed {
+  background: var(--c-surface);
+  border: var(--border-w) dashed var(--c-ink-2);
+  color: var(--c-ink-2);
+  box-shadow:
+    0 3px 8px var(--c-shadow),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.06);
+}
+
+.compact {
+  font-size: var(--fs-14);
+}
+
+/* Светящаяся «звезда» критерия: при обновлении подборки точки соединяются в созвездие. */
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: var(--s-12);
+  border-radius: 50%;
+  background: var(--c-lime);
+  box-shadow: 0 0 6px 2px color-mix(in srgb, var(--c-lime) 60%, transparent);
+}
+/* На светлой плашке салатовая точка получает тонкий зелёный ободок, чтобы не терялась. */
+:global([data-theme='day']) .wish .dot,
+:global([data-theme='day']) .assumed .dot {
+  outline: 1px solid color-mix(in srgb, var(--c-success-ink) 55%, transparent);
+}
+.dot + * {
+  margin-left: calc(var(--s-4) * -1);
+}
+
+/* На телефоне плашки меньше: шрифт 12px, ниже и уже. */
+@media (max-width: 600px) {
+  .tag,
+  .compact {
+    min-height: 34px;
+    font-size: var(--fs-12);
+    line-height: 16px;
+  }
+  .label,
+  .remove {
+    min-height: 34px;
+  }
+  .label {
+    gap: var(--s-4);
+    padding: 0 var(--s-4) 0 var(--s-8);
+  }
+  .remove {
+    width: 30px;
+  }
+}
+
+/* На телефоне бейдж «авто» не помещается: умолчание видно по пунктирной рамке и в подписи для скринридера. */
+@media (max-width: 480px) {
+  .auto { display: none; }
+}
