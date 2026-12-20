@@ -10,7 +10,12 @@
 
 > **Status (December 2026):** hackathon prototype, not a launched product. First prize (team result). The platform runs in the browser; messaging, videos, mentor and company profiles are simulated.
 
-![Screenshot 1](docs/screenshots/01-home-dashboard.png)
+<p align="center">
+  <img src="docs/screenshots/01-home-dashboard.png" alt="Screenshot 1" width="24%">
+  <img src="docs/screenshots/02-courses-filters.png" alt="Screenshot 2" width="24%">
+  <img src="docs/screenshots/03-job-offer.png" alt="Screenshot 3" width="24%">
+  <img src="docs/screenshots/04-accessibility-settings.png" alt="Screenshot 4" width="24%">
+</p>
 
 ## 🔗 Links
 
@@ -45,12 +50,6 @@
 - **Community.** Mentors, scholarships and resources, jobs and internships with adaptations (sample data).
 - **For companies.** Quota calculator, inclusive services, anonymous candidate search where the candidate decides to share contact, plans from free to custom.
 - **Accessibility.** Text size, high contrast, easy reading, large buttons, simple navigation, voice navigation, read-aloud and subtitled stories.
-
-![Screenshot 2](docs/screenshots/02-courses-filters.png)
-
-![Screenshot 3](docs/screenshots/03-job-offer.png)
-
-![Screenshot 4](docs/screenshots/04-accessibility-settings.png)
 
 ## 🧰 Tools & AI Stack
 
