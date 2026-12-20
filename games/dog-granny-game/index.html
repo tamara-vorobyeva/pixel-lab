@@ -4202,13 +4202,11 @@
       if (soundEnabled && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
     }
 
-    // Собака, спрятавшаяся (пробел) за мебелью, для робота-пылесоса неуязвима
+    // Робот-пылесос ездит только по ковру: собака, стоящая за краем ковра (у стены), ему не страшна
     function isShieldedFromRobot() {
-      const inFurnitureX =
-        (dog.x >= 205 && dog.x <= 315) ||
-        (dog.x >= 375 && dog.x <= 525) ||
-        (dog.x >= 565 && dog.x <= 675);
-      return dog.hiding && inFurnitureX && dog.y < 488;
+      const nx = (dog.x - 540) / 355;
+      const ny = (dog.y - 495) / 52; // ковёр: эллипс 355×48 + небольшой запас на лапы
+      return nx * nx + ny * ny >= 1;
     }
 
     function update() {
