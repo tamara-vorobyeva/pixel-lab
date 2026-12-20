@@ -1300,7 +1300,8 @@
         { x: 470, y: 524 }, // у нижнего края ковра, ближе к центру: снова вниз (↓)
         { x: 765, y: 472 }, // как на уровне 1
         { x: 345, y: 430 }, // на полу у дальней стены: нужно подняться вверх (↑)
-        { x: 745, y: 540 }  // как на уровне 1
+        { x: 745, y: 540 }, // как на уровне 1
+        { x: 620, y: 492 }  // ещё одна на ковре, на пути робота-пылесоса
       ]
     };
     // Уровень 3: косточки как на уровне 2, но та, что была у самой серой кошки (470, 524),
@@ -1788,6 +1789,77 @@
       // Ножки в цвет бабушкиного кресла
       rect(385, 428, 14, 24, "#674b3e");
       rect(501, 428, 14, 24, "#674b3e");
+    }
+
+    // Корзина с клубками между стулом и креслом (со 2 уровня): собака туда не пролезет, спрятаться за краем ковра нельзя
+    function drawYarnBasket() {
+      const cx = 344, top = 412, bot = 450, rtop = 28, rbot = 23;
+      ctx.save();
+      // тень
+      ctx.fillStyle = "rgba(0,0,0,0.2)";
+      ctx.beginPath(); ctx.ellipse(cx, bot + 1, rbot + 6, 6, 0, 0, Math.PI * 2); ctx.fill();
+      // клубки внутри корзины (видны над краем)
+      circle(cx - 10, top - 3, 10, "#d9534f");
+      circle(cx + 7, top - 6, 11, "#4f8fd9");
+      circle(cx + 16, top - 1, 8, "#e8c547");
+      ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx + 7, top - 6, 7, 0.3, 2.4); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx - 10, top - 3, 6, 0.5, 2.6); ctx.stroke();
+      // тело: слегка сужается книзу
+      ctx.fillStyle = "#c9a56f";
+      ctx.beginPath();
+      ctx.moveTo(cx - rtop, top);
+      ctx.lineTo(cx - rbot, bot);
+      ctx.ellipse(cx, bot, rbot, 6, 0, Math.PI, 0, true);
+      ctx.lineTo(cx + rtop, top);
+      ctx.closePath(); ctx.fill();
+      // плетение джутом: ряды «петелек»
+      ctx.save();
+      ctx.clip();
+      for (let row = 0; row < 7; row++) {
+        const y = top + 4 + row * 5.2;
+        const k = row / 6;
+        const half = rtop + (rbot - rtop) * k;
+        ctx.strokeStyle = row % 2 ? "#a98450" : "#dcbb86";
+        ctx.lineWidth = 1.4;
+        for (let x = cx - half - 3 + (row % 2) * 3; x < cx + half + 3; x += 6) {
+          ctx.beginPath();
+          ctx.moveTo(x, y + 2.5);
+          ctx.lineTo(x + 3, y - 1.5);
+          ctx.lineTo(x + 6, y + 2.5);
+          ctx.stroke();
+        }
+      }
+      // объём: тень справа, свет слева
+      const g = ctx.createLinearGradient(cx - rtop, 0, cx + rtop, 0);
+      g.addColorStop(0, "rgba(255,240,200,0.18)");
+      g.addColorStop(0.55, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(60,35,10,0.32)");
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - rtop - 2, top - 2, rtop * 2 + 4, bot - top + 12);
+      ctx.restore();
+      // верхний обод: тёмное нутро и валик
+      ctx.fillStyle = "#6b4d2a";
+      ctx.beginPath(); ctx.ellipse(cx, top, rtop, 6, 0, 0, Math.PI * 2); ctx.fill();
+      // клубки перекрывают заднюю часть нутра
+      circle(cx - 10, top - 3, 10, "#d9534f");
+      circle(cx + 7, top - 6, 11, "#4f8fd9");
+      circle(cx + 16, top - 1, 8, "#e8c547");
+      // передний валик обода
+      ctx.strokeStyle = "#e0c590"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(cx, top, rtop, 6, 0, 0.05, Math.PI - 0.05); ctx.stroke();
+      ctx.strokeStyle = "#a98450"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(cx, top + 2, rtop, 6, 0, 0.1, Math.PI - 0.1); ctx.stroke();
+      // верёвочная ручка справа
+      ctx.strokeStyle = "#e6cf9f"; ctx.lineWidth = 3; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(cx + rtop - 1, top + 3); ctx.quadraticCurveTo(cx + rtop + 12, top + 7, cx + rtop - 3, top + 16); ctx.stroke();
+      ctx.strokeStyle = "#b99660"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx + rtop - 1, top + 4); ctx.quadraticCurveTo(cx + rtop + 10, top + 8, cx + rtop - 3, top + 15); ctx.stroke();
+      ctx.restore();
+    }
+    // Область, куда собака не может зайти (корзина со 2 уровня)
+    function isBlockedByBasket(x, y) {
+      return level >= 2 && x > 300 && x < 388 && y < 452;
     }
 
     // Полупрозрачная белая тюль на окне (висит за основными шторами)
@@ -3173,6 +3245,7 @@
 
       // 3. УКРЫТИЕ 2: Второе кресло (в цвете бабушкиного кресла с круглой бежевой подушкой)
       drawSecondArmchair();
+      if (level >= 2) drawYarnBasket();
 
       // Полнофигурная рыжая кошка рядом с кадкой (спокойная или в диснеевской боевой стойке!)
       drawCat(1);
@@ -4452,6 +4525,7 @@
       const speedY = 1.7;
       dog.moving = false;
 
+      const prevX = dog.x, prevY = dog.y;
       if (!blocked) {
         if (movingRight) {
           dog.x += speedX;
@@ -4475,6 +4549,11 @@
 
       dog.x = Math.max(70, Math.min(975, dog.x));
       dog.y = Math.max(412, Math.min(510, dog.y));
+      if (!passed && isBlockedByBasket(dog.x, dog.y)) {
+        if (!isBlockedByBasket(prevX, dog.y)) dog.x = prevX;
+        else if (!isBlockedByBasket(dog.x, prevY)) dog.y = prevY;
+        else { dog.x = prevX; dog.y = prevY; }
+      }
 
       if (!passed) {
         BONE_POSITIONS.forEach((bone, index) => {
