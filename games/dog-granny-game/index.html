@@ -4493,7 +4493,7 @@
         });
       }
 
-      const cat2Distance = level === 3 ? Math.hypot(dog.x - CAT2.x, dog.y - CAT2.y) : Infinity;
+      const cat2Distance = level === 3 ? Math.hypot((dog.x - CAT2.x) * 53 / 45, (dog.y - CAT2.y) * 53 / 26) : Infinity;
       if (!passed && !returningToRug && catShockTimer === 0 && cat2Distance < 53) {
         catShockTimer = 42;
         cat2AngryTimer = 115;
@@ -4507,7 +4507,7 @@
         return;
       }
 
-      const catDistance = Math.hypot(dog.x - 696, dog.y - 454);
+      const catDistance = Math.hypot((dog.x - 696) * 53 / 45, (dog.y - 454) * 53 / 26); // эллипс по размеру кошки: 45 по ширине, 26 по глубине
       if (!passed && !returningToRug && catShockTimer === 0 && catDistance < 53) {
         catShockTimer = 42;
         catAngryTimer = 115;
