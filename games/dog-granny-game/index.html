@@ -4206,7 +4206,7 @@
     function isShieldedFromRobot() {
       const nx = (dog.x - 540) / 355;
       const ny = (dog.y + 32 - 495) / 48; // лапы собаки (dog.y + 32) против края ковра-эллипса 355×48
-      return nx * nx + ny * ny >= 1;
+      return ny < 0 && nx * nx + ny * ny >= 1; // только у стены (за задним краем ковра)
     }
 
     function update() {
@@ -4432,8 +4432,8 @@
 
       const intendedX = dog.x + ((movingRight ? 1 : 0) - (movingLeft ? 1 : 0)) * (passed ? 5.0 : 2.2);
       const intendedY = dog.y + ((movingDown ? 1 : 0) - (movingUp ? 1 : 0)) * 1.7;
-      const robotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y + 32 - robotVacuum.y);
-      const predictedRobotDistance = Math.hypot(intendedX - robotVacuum.x, intendedY + 32 - robotVacuum.y);
+      const robotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y + 16 - robotVacuum.y);
+      const predictedRobotDistance = Math.hypot(intendedX - robotVacuum.x, intendedY + 16 - robotVacuum.y);
       const shielded = isShieldedFromRobot();
       const robotContact = !passed && !shielded && robotDistance < 55;
       scaredByRobot = !passed && !shielded && (robotDistance < 88 || predictedRobotDistance < 88);
@@ -4535,7 +4535,7 @@
       const currentRugPause = !passed && Date.now() < rugPauseUntil;
       const behindCurtainsAfterMove = !passed && isBehindCurtains(dog.x, dog.y);
       frozenByGrandma = !passed && !behindCurtainsAfterMove && grandma.state === "look" && isInsideGrandmaGaze(dog.x, dog.y);
-      const actualRobotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y + 32 - robotVacuum.y);
+      const actualRobotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y + 16 - robotVacuum.y);
       const shieldedNow = isShieldedFromRobot();
       scaredByRobot = !passed && !shieldedNow && actualRobotDistance < 88;
       if (!passed && !shieldedNow && actualRobotDistance < 55) {
