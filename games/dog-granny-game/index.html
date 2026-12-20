@@ -90,6 +90,7 @@
     </div>
 
     <button class="touch-btn" id="btnHide">🤫 Замереть (Пробел)</button>
+    <button class="sound-btn" id="btnPause" onclick="togglePause()">⏸ Пауза (P)</button>
     <button class="sound-btn" id="btnSound" onclick="toggleSound()">🔊 Звук: ВКЛ</button>
     <button id="startButton" onclick="startGame()">Начать игру</button>
     <button id="levelButton" onclick="startLevel(level < MAX_LEVEL ? level + 1 : 1)" style="display:none">Уровень 2 ➜</button>
@@ -104,6 +105,8 @@
     // ================= ЗВУКОВОЙ ДВИЖОК (Web Audio API) =================
     let audioCtx = null;
     let soundEnabled = true;
+    let paused = false;
+    let pausedAt = 0;
     let lastSnoreTime = 0;
     let lastStepTime = 0;
     let lastKnitTime = 0;
@@ -1369,6 +1372,7 @@
     }
 
     function restart() {
+      if (typeof resetPause === "function") resetPause();
       stopWinMusic();
       stopTvAudio();
       unmuteSfx();
@@ -1576,7 +1580,16 @@
 
     window.addEventListener("keydown", e => {
       initAudio();
-      keys[e.key.toLowerCase()] = true;
+      const k = e.key.toLowerCase();
+      if (k === "p" || k === "з" || k === "escape") {
+        if (!e.repeat) togglePause();
+        return;
+      }
+      if (paused) {
+        if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+        return;
+      }
+      keys[k] = true;
       if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(e.key.toLowerCase())) {
         e.preventDefault();
       }
@@ -4166,6 +4179,38 @@
       ctx.textAlign = "left";
     }
 
+    // ===== ПАУЗА =====
+    function togglePause() {
+      if (!gameStarted || over) return;
+      paused = !paused;
+      const btn = document.getElementById("btnPause");
+      if (paused) {
+        pausedAt = Date.now();
+        keys[" "] = false;
+        if (audioCtx && audioCtx.state === "running") audioCtx.suspend();
+        btn.textContent = "▶ Продолжить (P)";
+      } else {
+        rugPauseUntil += Date.now() - pausedAt;
+        if (soundEnabled && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        btn.textContent = "⏸ Пауза (P)";
+      }
+    }
+    function resetPause() {
+      paused = false;
+      const btn = document.getElementById("btnPause");
+      if (btn) btn.textContent = "⏸ Пауза (P)";
+      if (soundEnabled && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    // Собака, спрятавшаяся (пробел) за мебелью, для робота-пылесоса неуязвима
+    function isShieldedFromRobot() {
+      const inFurnitureX =
+        (dog.x >= 205 && dog.x <= 315) ||
+        (dog.x >= 375 && dog.x <= 525) ||
+        (dog.x >= 565 && dog.x <= 675);
+      return dog.hiding && inFurnitureX && dog.y < 488;
+    }
+
     function update() {
       animTime++;
       updateParticles();
@@ -4391,8 +4436,9 @@
       const intendedY = dog.y + ((movingDown ? 1 : 0) - (movingUp ? 1 : 0)) * 1.7;
       const robotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y - robotVacuum.y);
       const predictedRobotDistance = Math.hypot(intendedX - robotVacuum.x, intendedY - robotVacuum.y);
-      const robotContact = !passed && robotDistance < 55;
-      scaredByRobot = !passed && (robotDistance < 88 || predictedRobotDistance < 88);
+      const shielded = isShieldedFromRobot();
+      const robotContact = !passed && !shielded && robotDistance < 55;
+      scaredByRobot = !passed && !shielded && (robotDistance < 88 || predictedRobotDistance < 88);
       if (robotContact) {
         robotShockTimer = ROBOT_SHOCK_FRAMES;
         returnReason = "robot";
@@ -4492,8 +4538,9 @@
       const behindCurtainsAfterMove = !passed && isBehindCurtains(dog.x, dog.y);
       frozenByGrandma = !passed && !behindCurtainsAfterMove && grandma.state === "look" && isInsideGrandmaGaze(dog.x, dog.y);
       const actualRobotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y - robotVacuum.y);
-      scaredByRobot = !passed && actualRobotDistance < 88;
-      if (!passed && actualRobotDistance < 55) {
+      const shieldedNow = isShieldedFromRobot();
+      scaredByRobot = !passed && !shieldedNow && actualRobotDistance < 88;
+      if (!passed && !shieldedNow && actualRobotDistance < 55) {
         robotShockTimer = ROBOT_SHOCK_FRAMES;
         returnReason = "robot";
         dog.moving = false;
@@ -4663,11 +4710,24 @@
     // Игровая логика идёт ровно 60 шагов в секунду по реальным часам, независимо от частоты кадров:
     // если браузер рисует медленнее (нагрузка, звук, слабый компьютер), собака и робот не замедляются,
     // а на мониторах 120–144 Гц игра не ускоряется.
+    function drawPauseOverlay() {
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.5)";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "center";
+      ctx.font = "bold 56px sans-serif";
+      ctx.fillText("⏸ ПАУЗА", c.width / 2, c.height / 2);
+      ctx.font = "22px sans-serif";
+      ctx.fillText("Нажми P, Esc или кнопку «Продолжить»", c.width / 2, c.height / 2 + 42);
+      ctx.restore();
+    }
     const STEP_MS = 1000 / 60;
     let lastFrameTs = 0;
     let stepAcc = 0;
     function loop(ts) {
       if (!lastFrameTs) lastFrameTs = ts;
+      if (paused) { stepAcc = 0; lastFrameTs = ts; draw(); drawPauseOverlay(); requestAnimationFrame(loop); return; }
       stepAcc += Math.min(250, ts - lastFrameTs); // после сворачивания вкладки не «догоняем» больше 0,25 с
       lastFrameTs = ts;
       let steps = 0;
