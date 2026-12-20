@@ -1,90 +1,114 @@
-actualizado: 08.11.2026
+**English** · [Español](README.es.md)
 
-# AdaptaTech – prototipo MVP
+# ♿ AdaptaTech - Accessible Tech Career Guidance for Women with Disabilities
 
-Orientación académica y profesional en tecnología para chicas y mujeres jóvenes con discapacidad.
+**Author:** Tamara Vorobyeva · [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva) · [GitHub](https://github.com/tamara-vorobyeva)
 
-Proyecto desarrollado por el equipo **InGENiosas** como parte de La IIº Hackathona Yes We Tech (la segunda hackathon feminista organizada por Yes We Tech) el 6 y 7 de noviembre de 2026 en el GSEC (Google) en Málaga, España. 
-El MVP obtuvo el primer puesto según la valoración del jurado.
+**My role:** Analyst and UX designer in the six-member team InGENiosas; I did the research, the user flows and the accessibility design. Claude Code wrote the code in several iterations under my direction.
 
-## Enlaces
+> Built at the 2nd Femtech Hackathon (IIº Hackathona Yes We Tech), 6-7 November 2026, Málaga, supported by the Google Safety Engineering Center (GSEC). Independent hackathon project, not an official product of the organizers. Mentor, company and job data are fictional and course data is sample data; the role models are real public figures.
 
-- **Prototipo:** https://adaptatech-2.pages.dev/
-- **Ficha del proyecto:** https://drive.google.com/file/d/1hGpVcDF13a8eHikDzW1sRLLZg8gsVQbx/view?usp=drive_link
-- **Pitch:** https://drive.google.com/file/d/194LxpAAvyETm9IU5o-F5zp_4_6RVWSsS/view?usp=drive_link
-- **Vídeo demo:** https://drive.google.com/file/d/1cUrzlI9eWybZhSsjCt3ADgApfZlXUh3R/view
-- **Lean Canvas:** https://drive.google.com/drive/folders/1fUNQKG6vorvhpfPjzPgEMgUmqhbm8yaX
-- **Tecnología y Accesibilidad:** https://gemini.google.com/share/76e8083ab2f3?social_preview=false&skid=7ab29aad-6c20-441c-a322-51a56b48d9f8 
+> **Status (December 2026):** hackathon prototype, not a launched product. First prize (team result). The platform runs in the browser; messaging, videos, mentor and company profiles are simulated.
 
-## En resumen
+![AdaptaTech home screen with the six-step career path and recommended professions](docs/screenshots/01-home-dashboard.png)
 
-- **Para las usuarias:** test vocacional, 9 profesiones con mujeres pioneras reales, cursos, itinerario de 6 pasos, mentoras, becas y empleo con adaptaciones.
-- **Para las empresas:** portal B2B para cumplir la cuota del 2 % captando talento con discapacidad (principal fuente de ingresos).
-- **Accesibilidad como eje:** diseñada siguiendo WCAG 2.2 AA; cada usuaria adapta texto, contraste, voz y navegación.
-- **Privacidad:** sin cuentas; los datos se guardan solo en el dispositivo.
+## 🔗 Links
 
-## Ejecutar
+### Solution
+
+- [Live prototype](https://adaptatech-2.pages.dev/) (UI in Spanish)
+- [Demo video](https://drive.google.com/file/d/1cUrzlI9eWybZhSsjCt3ADgApfZlXUh3R/view)
+
+### Case
+
+- [Project sheet](https://drive.google.com/file/d/1hGpVcDF13a8eHikDzW1sRLLZg8gsVQbx/view?usp=drive_link) (in Spanish)
+- [Lean Canvas](https://drive.google.com/drive/folders/1fUNQKG6vorvhpfPjzPgEMgUmqhbm8yaX) (in Spanish)
+
+---
+
+## 📌 Business Case Overview
+
+- **Problem.** The hackathon challenge was how to bring more women into tech and remove the typical barriers. Girls and young women with disabilities face additional barriers on top of those.
+- **Solution.** A web platform for vocational guidance: an interest test, real female role models, courses, a six-step career path, mentors, scholarships and inclusive job offers.
+- **Value.** A B2B portal helps companies with 50+ employees meet the 2% reserved-quota for people with disabilities (Spanish General Disability Law) by reaching this talent. It is the planned main revenue source.
+
+## 🎯 Objectives
+
+- Guide girls and young women with disabilities toward tech careers, step by step.
+- Make accessibility the core of the product: every user adapts text, contrast, voice and navigation.
+- Show a realistic revenue model through the company portal.
+
+## ✨ Key Features
+
+- **Vocational test.** 7 questions and personalized results across 9 tech professions, each with real pioneering women (public profiles, Wikipedia links).
+- **Learning.** Courses with search and filters by type, format, level, price and accessibility, plus a six-step career path with automatic progress.
+- **Community.** Mentors, scholarships and resources, jobs and internships with adaptations (sample data).
+- **For companies.** Quota calculator, inclusive services, anonymous candidate search where the candidate decides to share contact, plans from free to custom.
+- **Accessibility.** Text size, high contrast, easy reading, large buttons, simple navigation, voice navigation, read-aloud and subtitled stories.
+
+![Profession page with an explanation and real pioneering women](docs/screenshots/02-profession-role-models.png)
+![Jobs screen where the user's profile is hidden from companies until she makes it visible](docs/screenshots/03-jobs-company-visibility.png)
+![Accessibility settings: text size, easy reading, high contrast, wide spacing, reduced animations](docs/screenshots/04-accessibility-settings.png)
+
+## 🧰 Tools & AI Stack
+
+- **Implementation:** React 19, TypeScript, Tailwind CSS 4, Vite, lucide-react; fonts Atkinson Hyperlegible and Lexend.
+- **Browser APIs:** Web Speech API (voice navigation, Chrome and Edge) and `speechSynthesis` (read aloud).
+- **Platform:** Cloudflare Pages (manual upload), Cloudflare Web Analytics.
+- **AI:** Claude Code.
+
+## 🧭 How the Work Went
+
+- **Context.** 6-7 November 2026, Málaga: a team of six who had not met before planned and built the proposal in about 15 hours.
+- **Jury.** Representatives of Google GSEC, 42 Málaga (Fundación Telefónica) and ALIANDO.
+- **Scope.** A prototype with every screen connected, from welcome and test to the company portal and accessibility settings.
+- **Governed implementation.** The prototype was built with Claude Code in several iterations, directed and reviewed by me.
+- **Verification.** Tested by more than 200 real users recruited through social media. Designed to WCAG 2.2 AA criteria; not formally audited and not tested with the target audience.
+
+## 👩‍💼 What I Did Myself
+
+- Researched the problem and the target group for the team's proposal.
+- Designed the user flows of the platform.
+- Designed the accessibility features and settings.
+- Directed Claude Code, reviewed the results and iterated.
+
+## 🤖 What I Did With AI
+
+- Claude Code wrote the application code from my direction, in several iterations.
+
+## 📐 Key Decisions & Trade-offs
+
+- **No accounts, data stays on the device** (`localStorage`) - privacy; cost: no progress across devices and no real messaging.
+- **Accessibility as the core, set per user** - one product for all needs; cost: voice navigation works only in browsers that support the Web Speech API.
+- **Anonymous candidate profiles, visible only after opt-in** - protects candidates; cost: production needs a backend and explicit GDPR consent.
+- **B2B portal as the revenue source** - a clear business case for the 2% quota; cost: the company side is simulated.
+- **Role models from public profiles, mentors as samples** - realistic content within 15 hours; cost: mentor profiles and videos are placeholders.
+
+## ✅ Results
+
+- First prize at the 2nd Femtech Hackathon, with the maximum score (5/5) for alignment with the challenge and for technical execution (team result).
+- Selected for mentoring by TeamLabs (team result).
+- Tested by more than 200 real users.
+
+## ⚡ Quick Start
 
 ```bash
 npm install
 npm run dev     # http://localhost:5173
-npm run build   # comprobación de tipos + build de producción
+npm run build   # type check + production build
 ```
 
-Stack: React 19 + TypeScript + Tailwind CSS 4 + Vite. Iconos: lucide-react. Fuentes: Atkinson Hyperlegible (legibilidad) y Lexend.
+## 📁 Repository Structure
 
-## Pantallas (todas conectadas)
+- `README.md` - this file; `README.es.md` - Spanish version
+- `index.html`, `vite.config.ts`, `package.json` - app entry and build setup
+- `src/` - screens, components, data and state of the app
+- `public/` - favicon
+- `docs/screenshots/` - screenshots and the design mockup
+- `AGENTS.md` - short guide for coding agents
 
-Bienvenida · Inicio (dashboard) · Explora · Test vocacional (7 preguntas) · Resultados personalizados · Profesiones (9) + detalle ·
-Formación y cursos (búsqueda + filtros por tipo, modalidad, nivel, precio y accesibilidad) · Mujeres que inspiran + historia con vídeo ·
-Mi itinerario (6 pasos, progreso automático) · Mentoras y comunidad (mensajes) · Recursos y becas · Empleo y prácticas · AdaptaTech Empresas · Favoritos · Perfil · Accesibilidad.
+---
 
-Cada profesión muestra **mujeres pioneras reales** (perfiles públicos, enlace a Wikipedia).
+*This README shows how a six-person hackathon team and an AI coding partner turned a vocational-guidance idea into a working accessible prototype in about 15 hours.*
 
-### AdaptaTech Empresas (modelo de ingresos B2B)
-
-- Calculadora de la cuota de reserva del 2 % (empresas de 50+ personas, Ley General de Discapacidad).
-- Servicios: ofertas inclusivas, búsqueda de talento, asesoría en adaptaciones, patrocinio de becas, mentoría corporativa, informes de impacto.
-- Buscador de candidatas con perfiles anónimos: solo aparecen usuarias que activan «Hacer visible mi perfil»; la candidata decide si comparte su contacto.
-- Insignia de empresa verificada: indica una empresa fiable que cumple sus compromisos de inclusión.
-- Planes orientativos: Impulsa (gratis), Talento (249 €/mes), Partner (a medida) y formulario de contacto.
-
-## Accesibilidad implementada
-
-| Ajuste | Cómo funciona |
-|---|---|
-| Tamaño de texto | Escala la fuente raíz (100–150 %); todo el layout usa `rem` |
-| Alto contraste | Cambia los tokens de color CSS + bordes de 2px y foco amarillo/negro |
-| Lectura fácil | Textos alternativos simplificados en test, profesiones e historias |
-| Botones grandes | Áreas táctiles ≥ 60px (por defecto ≥ 44px) |
-| Navegación sencilla | Inicio reducido a 5 acciones y botón “Inicio” en cada pantalla |
-| Navegación por voz | Web Speech API (`es-ES`): “inicio”, “test”, “cursos”, “mentoras”, “atrás”, “leer”… (Chrome/Edge) |
-| Leer en voz alta | `speechSynthesis` lee la pantalla actual |
-| Subtítulos / transcripciones | Vídeos de historias con subtítulos sincronizados, transcripción y audio sintetizado |
-| Espaciado amplio, reducir animaciones | WCAG 1.4.12; respeta `prefers-reduced-motion` |
-| Lectores de pantalla | HTML semántico, ARIA (switch, radio, progressbar, aria-live), foco al título al cambiar de pantalla, enlace “Saltar al contenido” |
-
-## Estado del prototipo
-Prototipo MVP totalmente funcional disponible en entorno web. Ha sido validado y testeado con 200 personas
-reales, y la cifra continúa creciendo tras el lanzamiento de la campaña de comunicación en redes sociales.
-
-Los ajustes y el progreso se guardan en `localStorage` (solo en el dispositivo).
-
-## Publicación y analítica
-
-- Alojada en **Cloudflare Pages** (subida manual). Para publicar una versión nueva: `npm run build` y, en Cloudflare, *Create new deployment* subiendo la carpeta `dist`.
-- La carpeta `dist` necesita un servidor web: no funciona abriendo `index.html` con doble clic.
-- **Cloudflare Web Analytics** está activada (Workers & Pages → proyecto → Metrics). Mide visitas, navegador, país y rendimiento (INP), sin cookies de seguimiento. No mide pantallas concretas, porque la app no cambia de URL al navegar.
-- Las visitas con bloqueadores de anuncios (Brave, AdBlock…) pueden no contarse.
-
-
-
-## Simulado / qué haría falta en producción
-
-- **Perfiles de mujeres y mentoras**: ficticios. Producción: CMS + referentes reales con consentimiento.
-- **Vídeos**: simulados con subtítulos y voz sintética. Producción: vídeos reales con subtítulos WebVTT, audiodescripción e interpretación en LSE.
-- **Mensajería con mentoras, comunidad, ayuda**: simulados. Producción: backend con autenticación, chat moderado y política de protección de menores.
-- **Cursos, becas y recursos**: datos de ejemplo (algunas entidades reales, sin cifras ni fechas). Producción: base de datos curada y actualizada o APIs de las entidades.
-- **Empresas, ofertas, candidatas y planes**: ficticios. Producción: backend con cuentas de empresa, pagos (p. ej. Stripe), consentimiento RGPD explícito y verificación de empresas.
-- **Navegación por voz**: depende del navegador; para app nativa usar las APIs de voz de iOS/Android.
-- **Auditoría WCAG 2.2 AA**: diseñado con estos criterios, pero no auditado formalmente ni probado con el público objetivo (probado por los usuarios captados a traves de las redes sociales).
+**Contact:** [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva) · License: MIT
