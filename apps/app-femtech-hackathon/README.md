@@ -10,7 +10,7 @@
 
 > **Status (December 2026):** hackathon prototype, not a launched product. First prize (team result). The platform runs in the browser; messaging, videos, mentor and company profiles are simulated.
 
-![AdaptaTech home screen with the six-step career path and recommended professions](docs/screenshots/01-home-dashboard.png)
+![Screenshot 1](docs/screenshots/01-home-dashboard.png)
 
 ## 🔗 Links
 
@@ -46,9 +46,11 @@
 - **For companies.** Quota calculator, inclusive services, anonymous candidate search where the candidate decides to share contact, plans from free to custom.
 - **Accessibility.** Text size, high contrast, easy reading, large buttons, simple navigation, voice navigation, read-aloud and subtitled stories.
 
-![Profession page with an explanation and real pioneering women](docs/screenshots/02-profession-role-models.png)
-![Jobs screen where the user's profile is hidden from companies until she makes it visible](docs/screenshots/03-jobs-company-visibility.png)
-![Accessibility settings: text size, easy reading, high contrast, wide spacing, reduced animations](docs/screenshots/04-accessibility-settings.png)
+![Screenshot 2](docs/screenshots/02-courses-filters.png)
+
+![Screenshot 3](docs/screenshots/03-job-offer.png)
+
+![Screenshot 4](docs/screenshots/04-accessibility-settings.png)
 
 ## 🧰 Tools & AI Stack
 

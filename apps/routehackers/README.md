@@ -1,113 +1,208 @@
-# Созвездие путешествия — «СО!звездие» (Ostrovok Hackathon 2026, трек «О!дин шаг до идеального отеля»)
+# ✨ SO!zvezdie (Constellation of Travel) — Explainable Agentic Hotel Search
+<p align="center">
+  <img src="./docs/06-img/logo.png" alt="Логотип Routehackers" width="200">
+</p>
 
-## Автор: Тамара Воробьева
+*Built solo by **Tamara Vorobieva** for Ostrovok Hackathon 2026 — Track: "One Step to the Ideal Hotel" (original hackathon team disbanded October 27, 2026).*
 
-Прототип агентной системы для Островка: пользователь говорит или пишет, что ему важно, а система находит отель в Берлине и честно объясняет выбор — что подтверждено данными, что выведено, что неизвестно.
+![Hotel at the center of a constellation: traveler priorities represented as connected stars](./docs/assets/stellar.png)
 
-- Видео-скринкаст: [Демо-скринкаст](https://drive.google.com/file/d/1ufVL23vSxz71TG2PkGQWEVst9VyhiNQj/view?usp=drive_link)
-- Презентация: [Презентация проекта](https://drive.google.com/file/d/1Bzn6f5GFx_IhLn-weyVJnfs7ZJWffR8z/view?usp=drive_link)
-- Развёрнутый сервис (полная версия, Fly.io): https://sozvezdie-routehackers.fly.dev — при простое машина засыпает, первый ответ может занять несколько секунд
+> *Every priority you have is a star. We connect them into a constellation to find a hotel where everything aligns.*
 
-![Отель в центре созвездия: приоритеты путешественника — звёзды, соединённые линиями](./docs/assets/stellar.png)
+---
 
-Каждый твой приоритет — это звезда. Мы соединяем их в созвездие, чтобы найти отель, где всё складывается идеально.
+## 📌 Business Case Overview
 
-*Там, где все звёзды сошлись для твоей поездки.*
+Travelers routinely pick hotels using coarse filters and star ratings, missing the attributes that actually determine comfort — nighttime street noise, courtyard-facing rooms, soundproofing, or walkable transit frequency. Standard LLM wrappers try to fill those gaps by guessing from reviews, risking hallucinations and eroding trust.
 
-## Описание
+**SO!zvezdie** (`«СО!звездие»`) is a prototype of an **evidence-backed agentic hotel-search system** for Ostrovok. A user types or speaks what matters to them in natural language; the system retrieves hotels in Berlin and transparently explains every recommendation — distinguishing what is **verified by data**, what is **inferred**, and what remains **unknown**.
 
-«СО!звездие» соединяет желание пушественника с конкретным отелем и показывает, откуда система знает то, чего нет в типичной карточке отеля.
+> **Current Runtime Status:** The external LLM API key (DeepSeek `deepseek-flash`) used during the hackathon has been **disabled/revoked**. The project currently runs fully offline/locally in **deterministic rule-based mode** using the registry's `query_synonyms` parser and precomputed open-data records, with **zero external API calls**.
 
-Что внутри:
+---
 
-- **Сбор характеристик.** Агент сам выбирает источники и инструменты для каждой характеристики из реестра (`registry/`) и записывает значение с источником, методом, уверенностью, датой и сроком годности. Тишина ночью считается по официальной шумовой карте Берлина и по геометрии зданий OpenStreetMap, а не угадывается языковой моделью.
-- **Диалог с отельером.** При нехватке данных или расхождении источников агент задаёт вопрос; ответы в демо имитированы (см. «Данные и их происхождение»).
-- **Противоречия.** Если шумовая карта и оценка по OSM расходятся, значения не усредняются: хранятся оба, отель помечается «источники расходятся».
-- **Поиск по своим словам.** Запрос разбирается в критерии из реестра, отели отбираются и ранжируются по профилю персоны (Бизнес, Семья, Соло); у каждого отеля есть объяснение «почему подходит» и «в чём компромисс».
+## 🏆 Hackathon Evaluation & Outcome
 
-Регион: Берлин, круг радиусом 1 км вокруг станции S-Bahn Hackescher Markt (`data/zone.yaml`), 56 отелей (`eval/collect-summary.md`).
+No public leaderboard was compiled for Ostrovok Hackathon 2026. Instead, submissions were evaluated in a multi-stage funnel:
 
-## Быстрый старт
+| Stage | Scope / Outcome |
+|---|---|
+| Registered Teams | **1,218** total (**497** in the *"One Step to the Ideal Hotel"* track; **721** in Track 1) |
+| Submitted Solutions | **~400** teams |
+| Formal Technical Pre-Check | **303** passed (**110** in the hotel track; **193** in Track 1) |
+| Stage 1 — Automated LLM Screening | **~200** projects eliminated |
+| **Stage 2 — Manual Expert Review** | **115** total (**41** in the hotel track; **74** in Track 1) — **SO!zvezdie advanced to this stage** |
 
-Нужны только Docker и Docker Compose.
+---
+
+## 🎯 Project Objectives
+
+- Build an end-to-end **agentic evidence-collection pipeline** that selects open-data sources and tools per attribute instead of letting an LLM fabricate property facts.
+- Store **full provenance** for every attribute (source, method, confidence, timestamp, expiration date) and explicitly flag **conflicting sources** rather than averaging them away.
+- Support **free-text and voice hotel discovery** mapped to structured registry criteria, personalized by traveler persona (**Business**, **Family**, **Solo**), with *"why it fits"* and *"what's the trade-off"* explanations.
+- Ship a reproducible, lightweight, self-contained **multi-stage Docker deployment** requiring zero external databases or paid APIs to run.
+
+---
+
+## 🔗 Quick Links
+
+- ▶ **Video Screencast (Demo):** [Watch on Google Drive](https://drive.google.com/file/d/1ufVL23vSxz71TG2PkGQWEVst9VyhiNQj/view?usp=drive_link)
+- 📊 **Presentation / Pitch Deck:** [View Slides on Google Drive](https://drive.google.com/file/d/1Bzn6f5GFx_IhLn-weyVJnfs7ZJWffR8z/view?usp=drive_link)
+- 🌐 **Live Prototype (Full Version, Fly.io):** [sozvezdie-routehackers.fly.dev](https://sozvezdie-routehackers.fly.dev) *(machine sleeps when idle; first response may take a few seconds)*
+- 📖 **Project Documentation:** [docs/README.md](./docs/README.md)
+- 🏁 **Original Hackathon Submission Repo:** [ostrovok-hackathon-2026/routehackers](https://github.com/ostrovok-hackathon-2026/routehackers)
+
+---
+
+## 🛠 Tech Stack
+
+- **Backend & Agent Pipeline:** Python 3.12.8 (`backend/pipeline/`, `backend/agents/`, `backend/search/`), `pytest`, `ruff`
+- **Frontend:** Node.js 22.11.0, TypeScript, Vite, Web Speech API (`ru-RU` browser voice input)
+- **Data Storage:** SQLite (`data/demo.sqlite` bundled inside the image — no Postgres or Redis required), YAML registries & configs
+- **LLM Integration (Optional / Currently Disabled):** OpenAI-compatible API — DeepSeek (`deepseek-flash`) with strict schema validation and rule-based fallback
+- **Geospatial & Open Data:** OpenStreetMap (Geofabrik Berlin), Berlin Strategic Noise Maps 2022 (Umweltatlas WFS), VBB GTFS transit schedules
+- **DevOps & Containerization:** 3-stage `Dockerfile` (non-root user `app`, `uid 10001`, no Node/dev tools in runtime), Docker Compose (`platform: linux/amd64`), `Makefile`, Fly.io
+
+---
+
+## 🔍 Architecture & Research Approach
+
+**Geographic Scope:** A 1 km radius around Berlin's Hackescher Markt S-Bahn station (`data/zone.yaml`), covering **56 hotels** (`eval/collect-summary.md`).
+
+### 1. Evidence-First Attribute Collection
+The agent (`planner` → `validator` → `hotelier_agent`) reads attribute definitions from `registry/characteristics/` (`quiet_night`, `room_exposure`, `soundproofing`, `transit_frequency`, `food_nearby`, `kids_infra_nearby`, `business_nearby`, `green_nearby`) and selects tools per source from `registry/sources/`. Nighttime quietness is **computed from Berlin's official 2022 noise map (`ges_n`) and OpenStreetMap building geometry** — never guessed by an LLM.
+
+### 2. Conflict Preservation (No Silent Averaging)
+When sources disagree — for example, **Schoenhouse Avenue by Limehome** (facades `f2` and `f3`), where the official noise map scores ~0.99, the OSM estimate gives 0.56–0.58, and the simulated hotelier reports a quiet courtyard — both values and the reply are stored side by side, and the hotel is flagged **"sources conflict"** (`demo_scenario: false`, a real natural discrepancy in the data).
+
+### 3. Simulated Hotelier Clarification Loop
+When data is missing, low-confidence, risky, or conflicting, the agent drafts targeted clarification questions (inspectable via `/api/hotels/{id}/questions`). Manual team-written hotelier profiles exist for the 10 key hotels (`data/key_hotels.yaml`, marked `simulated: true` in API responses). For the remaining 46 properties, `soundproofing` stays explicitly marked **"unknown"**.
+
+### 4. Two-Stage Explainable Ranking
+
+![Stage A filtering, Stage B persona-weighted scoring, ordering, and top-5 Constellation selection](./docs/assets/ranking.svg)
+
+- **Stage A (Filtering):** Hotels are excluded only on *confirmed* mismatch. Properties with missing data or conflicting sources are surfaced separately in an **"Unconfirmed"** section rather than silently dropped.
+- **Stage B (Scoring):** `persona_weight × normalized_value × confidence` (unknown values contribute `0`). The top 5 hotels form the **"Constellation"** shortlist.
+- Full spec: [ranking-slide.md](./docs/01-product/presentation/ranking-slide.md) and `backend/search/ranking.py`.
+
+### 5. Freshness & Expiration Workflow
+Every attribute carries an expiration timestamp. The pipeline supports targeted refresh via `make demo-expire` (sets `transit_frequency` as expired with `demo_scenario: true`) and `make refresh` (recomputes stale values from raw GTFS data).
+
+---
+
+## 🤖 LLM Mode vs. Current Rule-Based Mode
+
+Because the hackathon API key has been disabled, the app runs out of the box on **rule-based parsing (`parser=rules`)**.
+
+| Capability | With LLM Enabled (`LLM_*` set) | Current Default (API Key Disabled) |
+|---|---|---|
+| Natural-language intent extraction | Maps free text to registry attribute keys via LLM (`parser=llm`) | Maps text via registry `query_synonyms` rules (`parser=rules`) |
+| Planner tool ordering | LLM assists ordering registry tools | Deterministic rule-based planner |
+| Hotelier reply parsing | LLM extracts structured fields; quotes absent from source text are rejected | Precomputed profiles & deterministic rules |
+| Attribute values, dates, guests, budget, prices | **Never** generated by LLM (strictly computed / rule-based) | Strictly computed / rule-based |
+| External network calls | Sent to configured `LLM_BASE_URL` | **None (100% local)** |
+
+- **Guardrails:** Any invalid LLM output, unknown tool, ungrounded quote, timeout (`LLM_TIMEOUT_S`, default `12s`), or missing key triggers automatic fallback to rules.
+- **Historical Provider Smoke Test (`eval/llm-smoke.md`, `deepseek-flash`):** Across 6 test queries, `parser=llm` succeeded in **5/6** (a gibberish query fell back cleanly to rules), **0** out-of-registry keys were emitted, and latency ranged **1.0–2.4 s**.
+- **Re-enabling LLM Locally:** Populate `LLM_BASE_URL` (any OpenAI-compatible endpoint, e.g., `https://api.deepseek.com`), `LLM_API_KEY`, and `LLM_MODEL` in `.env`, then restart with `docker compose up --build`. Startup logs print `LLM: on (<model>)` or `LLM: off (no key) — rules` without exposing the key.
+
+---
+
+## 💡 Key Metrics & Engineering Highlights
+
+### Quality & Coverage (Indicative Evaluation)
+Evaluated via `make metrics` (`eval/metrics.md`) against `eval/labels.csv`: **70 manual labels** (building facade × characteristic) across the 10 key hotels.
+
+| Characteristic | Matched Labels | Accuracy | Zone Coverage (56 Hotels) |
+|---|---|---|---|
+| `quiet_night` | 25 / 26 | **96%** | 100% |
+| `room_exposure` | 41 / 44 | **93%** | 96% of facades |
+| `soundproofing` | *Excluded (no ground truth)* | — | 16% (9 / 56; hotelier reply only) |
+| `transit_frequency`, `food_nearby`, `kids_infra_nearby`, `business_nearby`, `green_nearby` | — | — | 100% |
+| **Total** | **66 / 70** | **94%** | — |
+
+### Hotelier Clarification Trigger Rate
+Noise risk threshold is set intentionally at **55 dB** on street-facing sides (`R-38`). The agent generated questions for **51 / 56 hotels (91%)** overall and **9 / 10** key hotels:
+
+| Characteristic | Hotels Questioned | Reason Breakdown |
+|---|---|---|
+| `quiet_night` | 51 / 56 (91%) | 10 conflict · 1 low confidence · 40 geodata risk |
+| `room_exposure` | 51 / 56 (91%) | 41 geodata risk · 10 unknown |
+| `soundproofing` | 51 / 56 (91%) | 51 unknown (no open source exists) |
+| All other 5 attributes | 0 / 56 | — |
+
+### Container Footprint & Performance
+Measured Oct 27, 2026 on Docker Desktop (Windows), single `app` container (recommended: 1 CPU core, 512 MB RAM):
+- **RAM usage:** ~76–78 MB idle and after 30 consecutive searches
+- **CPU usage:** ~0.2% idle (brief startup spike up to 39%)
+- **Docker image size:** 387 MB (3-stage build, zero Node/dev dependencies in runtime, non-root `uid 10001`)
+- **Zero external infra:** Embedded SQLite DB, `/health` healthcheck, POSIX-compatible runtime commands
+
+---
+
+## ⚠️ Data Transparency & Known Limitations
+
+- **Indicative, not statistically conclusive metrics:** 70 manual labels across 10 hotels are too small for strong statistical claims (a quarter of labels come from one hotel, *Telegraphenamt*; `quiet_night` labels favor quiet courtyards; ambiguous facades were left unlabeled, so accuracy is likely overstated). For the primary noise map method on 10 independent facades, 9/10 matched.
+- **Calibrated OSM noise model:** The OSM-based noise score is calibrated against the Berlin noise map rather than measured independently, so agreement between them is not independent confirmation. Eight `room_exposure` labels are partially circular (based on OSM).
+- **Noise map scope:** `ges_n` captures overall 2022 nighttime noise (confirmed for road, tram, elevated metro, and airport; unconfirmed for rail). Bars, restaurants, and nightlife are not included.
+- **Mocked commercial data:** No Ostrovok API was available. Prices (`data/demo_prices.yaml`: hostel 3,000–5,000 RUB, guesthouse 6,000–9,000 RUB, apartments 9,000–13,000 RUB, hotel 9,000–18,000 RUB per night; step 500 RUB; max = min × 1.3), availability (`frontend/src/services/demoAvailability.ts`: ~1 in 5 hotels booked in the first window, 10% discount on part of inventory for the next 2 weeks), payment flags, and placeholder photos are labeled **"Demo data"** and excluded from ranking weights (price acts only as a budget filter and tie-breaker).
+- **Simulated hotelier replies:** Written manually by the team for 10/56 hotels (`simulated: true`); never used as ground truth for accuracy metrics. Soundproofing is binary (yes/no) without dB attenuation.
+- **Relative scales & scope:** `transit_frequency`, `food_nearby`, and `business_nearby` use P10–P90 scaling within the 1 km Berlin zone (relative ranking, not absolute quality). Building sunset shading, district safety, and daytime metrics are out of scope.
+- **Licensing check:** VBB GTFS license confirmation is pending (`D-11`; Mobility Database lists CC BY 4.0, unconfirmed on VBB's site).
+
+---
+
+## 🚀 Quick Start
+
+Only **Docker** and **Docker Compose** are required. No LLM API key is needed.
 
 ```bash
-git clone https://github.com/ostrovok-hackathon-2026/routehackers
-cd routehackers
+git clone [https://github.com/](https://github.com/)<YOUR_GITHUB_USERNAME>/pixel-lab.git
+cd pixel-lab/apps/routehackers
 cp .env.example .env
 docker compose up --build
 ```
 
-После запуска откройте http://localhost:8080. Ключ LLM не нужен: без него работает разбор запроса по правилам.
+Open **http://localhost:8080**. Handy `Makefile` shortcuts: `make up` (auto-creates `.env`), `make down`, `make logs`, `make seed` (verifies preloaded counts), `make test`, `make metrics`.
 
-Сборка и запуск идут одной командой, ничего, кроме Docker/Compose и копирования `.env`, ставить не нужно. Удобные сокращения: `make up`, `make down`, `make logs`, `make seed` (`make up` сам создаёт `.env`, если его нет).
-
-Репозиторий: https://github.com/ostrovok-hackathon-2026/routehackers (команда была расформирована 27.10, одиночное участие). Папка после клонирования называется `routehackers`.
-
-## Зависимости и переменные окружения
-
-Рекомендованные ресурсы: 1 CPU-ядро и 512 МБ RAM на контейнер (с запасом). Замер 27.10.2026 на Docker Desktop (Windows): контейнер `app` занимает около 76–78 МБ RAM в простое и после 30 поисков подряд, нагрузка CPU около 0,2 % в простое, при старте кратковременно до 39 %; размер образа 387 МБ. Сборка образа потребует дополнительно места и времени: её ресурсы не замерялись. Внешних сервисов нет: ни Postgres, ни Redis. Данные — файл SQLite (`data/demo.sqlite`) внутри образа, поэтому в `docker-compose.yml` один сервис `app` и `depends_on` не нужен. Healthcheck сервиса — запрос к `/health`. В Compose задано `platform: linux/amd64` (одинаковая сборка на любой машине, в том числе на Apple Silicon). Команды в рантайме контейнера — без bash-специфики.
-
-Запуск через Docker не требует ничего, кроме Docker и Compose. Версии зафиксированы: Python 3.12.8 и Node 22.11.0 (базовые образы в `Dockerfile`), зависимости backend — в `backend/requirements.txt`, frontend — в `frontend/package-lock.json`. Образ собирается в три стадии, в рантайме нет Node и dev-инструментов, процесс запускается от пользователя `app` (uid 10001).
-
-Переменные задаются в `.env` (шаблон — `.env.example`):
-
-| Переменная | По умолчанию | Назначение |
-|---|---|---|
-| `LLM_BASE_URL` | пусто | Адрес OpenAI-совместимого API; наш провайдер — DeepSeek: `https://api.deepseek.com` |
-| `LLM_API_KEY` | пусто | Ключ API |
-| `LLM_MODEL` | пусто | Имя модели; у нас `deepseek-flash` |
-| `LLM_TIMEOUT_S` | `12` | Тайм-аут одного вызова LLM в секундах; при превышении — разбор правилами |
-| `CORS_ALLOW_ORIGINS` | пусто (CORS выключен) | Разрешённые источники через запятую, только для разработки, например `http://localhost:5173` |
-
-Все три переменные `LLM_*` нужны вместе; если задана не каждая, LLM остаётся выключенной. Необязательная переменная `FRONTEND_DIST` задаёт путь к собранному фронтенду (в образе настроена заранее).
-
-## Локальная разработка
-
-Для разработки есть шаблон `docker-compose.override.example.yml`: код `backend/` и `registry/` подключается с диска, сервер перезапускается при правке файлов, размер логов ограничен. Он назван «example» намеренно: Compose сам подхватывает файл `docker-compose.override.yml`, и запуск проверяющего изменился бы. Чтобы включить режим разработки:
+### Local Development Mode
+`docker-compose.override.example.yml` mounts `backend/` and `registry/` for hot reload and caps log size (kept as `.example` so Compose doesn't alter default runs):
 
 ```bash
 cp docker-compose.override.example.yml docker-compose.override.yml
 docker compose up --build
 ```
 
-Копия `docker-compose.override.yml` исключена из git. Вернуть обычный запуск — удалить её.
+### Environment Variables (`.env.example`)
 
-## Режим LLM
-
-**Как включить.** Заполните `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` в `.env` и перезапустите: `docker compose up --build`. В логе на старте будет строка `LLM: on (<модель>)`; без ключа — `LLM: off (no key) — rules` (ключ в лог не пишется). Поле `parser` в ответе поиска (`llm` или `rules`) показывает, какой режим разобрал запрос.
-
-**Что делает LLM** (`backend/agents/llm_client.py`):
-
-- выбирает из переданного списка ключи характеристик, которые назвал пользователь;
-- помогает planner'у упорядочить инструменты, описанные в реестре;
-- разбирает свободный ответ отельера по полям.
-
-**Чего LLM не делает.** Она не возвращает значения характеристик, не определяет цены и наличие. Даты, число гостей и бюджет берутся правилами. Любой ответ проверяется перед использованием: неизвестные инструменты отбрасываются, цитаты, которых нет в ответе отельера, тоже.
-
-**Откат на правила.** При любой ошибке вызова или невалидном ответе работает разбор по правилам (`query_synonyms` реестра). Без ключа система полностью работоспособна на предрасчитанных данных.
-
-**Провайдер.** DeepSeek (OpenAI-совместимый API), модель `deepseek-flash`. Gemini API недоступен в РФ; можно подставить любой OpenAI-совместимый провайдер, изменив три переменные `LLM_*`.
-
-**Ключ для жюри.** В корне репозитория лежит `secrets.env.age`: файл зашифрован публичным ключом организатора (age) и содержит отдельный ключ для жюри. Расшифрованное содержимое подставьте в `.env`. Без ключа система работает: запрос разбирается правилами.
-
-**Проверка на реальном провайдере** (`eval/llm-smoke.md`, модель `deepseek-flash`): 6 запросов, `parser=llm` в 5 из 6 (бессмысленный запрос «ывапр» ушёл на правила), ключей вне реестра нет, ответ за 1,0–2,4 с.
-
-## Данные и их происхождение
-
-Демо-данные лежат в репозитории, многочасовой загрузки при запуске нет: `data/demo.sqlite` (характеристики), `data/demo_prices.yaml` (цены), `data/hotelier_profiles/` (ответы отельеров). Они копируются в образ при сборке, отдельного сидирования и миграций не требуется. Проверить загрузку данных в запущенном контейнере можно командой `make seed` (печатает число характеристик, отелей и цен).
-
-**Собрано из открытых данных**
-
-| Источник | Что берём | Лицензия |
+| Variable | Default | Purpose |
 |---|---|---|
-| OpenStreetMap, выгрузка Geofabrik Berlin | отели зоны, контуры зданий, дороги, заведения и их часы работы, парки, площадки, аптеки, офисы | ODbL |
-| Стратегические шумовые карты Берлина 2022 (Umweltatlas, WFS) | ночной уровень шума `ges_n` у фасадов | dl-de-zero-2.0 |
-| VBB GTFS | частота рейсов у остановок в 500 м | уточняется (D-11) |
+| `LLM_BASE_URL` | empty | OpenAI-compatible API endpoint (e.g., `https://api.deepseek.com`) |
+| `LLM_API_KEY` | empty | API key *(leave empty for rule-based mode)* |
+| `LLM_MODEL` | empty | Model name (e.g., `deepseek-flash`) |
+| `LLM_TIMEOUT_S` | `12` | Per-call LLM timeout in seconds before fallback to rules |
+| `CORS_ALLOW_ORIGINS` | empty (off) | Comma-separated dev origins (e.g., `http://localhost:5173`) |
+| `FRONTEND_DIST` | pre-set in image | Optional override path to built frontend bundle |
 
-Записи источников — `registry/sources/`. Характеристики MVP (`registry/characteristics/`): `quiet_night`, `room_exposure`, `soundproofing`, `transit_frequency`, `food_nearby`, `kids_infra_nearby`, `business_nearby`, `green_nearby`. Минимум одна (`quiet_night`, `room_exposure`) вычисляется по геоданным, а не берётся из текста.
+*All three `LLM_*` variables must be set together to enable LLM mode.*
 
-**Как пересобрать данные.** Сырые выгрузки (OSM, GTFS, точки шумовой карты) не лежат в git (`data/raw/`, они большие). Скрипты в `backend/pipeline/`, запуск из корня репозитория, нужен Python с зависимостями из `backend/requirements.txt` и доступ в сеть:
+### API Routes (No Authentication Required)
+
+| Endpoint | Description |
+|---|---|
+| `GET /` | Web UI (built frontend) |
+| `GET /health` | Healthcheck → `200 OK`, `{"status": "ok"}` |
+| `POST /api/search` | Natural-language and/or structured search, persona, pagination (`limit`, `offset`) |
+| `GET /api/hotels/{hotel_id}/explain` | Explanation of hotel fit, trade-offs, and evidence |
+| `GET /api/hotels/{hotel_id}/questions` | Agent questions & simulated hotelier replies (read-only) |
+| `GET /api/hotels/{hotel_id}/report` | Compact "how data was collected" report |
+| `GET /api/hotels/{hotel_id}/trace` | Raw agent execution trace |
+
+Full contract: `docs/02-architecture/search-api-contract.md`. Container logs go to stdout (`docker compose logs app`).
+
+### Rebuilding Data from Raw Sources (Optional)
+Precomputed data (`data/demo.sqlite`) is bundled for instant startup. Raw OSM/GTFS/noise dumps are excluded from git (`data/raw/`). To re-ingest from scratch (requires network + Python deps from `backend/requirements.txt`):
 
 ```bash
 python -X utf8 backend/pipeline/ingest_hotels.py
@@ -116,118 +211,47 @@ python -X utf8 backend/pipeline/extract_zone_gtfs.py
 make collect
 ```
 
-Первые три скрипта скачивают и обрезают исходные данные до зоны, `make collect` запускает planner → validator → hotelier_agent и пишет `data/demo.sqlite` и `eval/collect-summary.md`. Другие цели — в `Makefile` (`make test`, `make metrics`, `make refresh`, `make search-demo`). Полный порядок и проверки — `docs/02-architecture/ml-engineer-guide.md`. Эти команды при подготовке README на чистом клоне не прогонялись.
+Full guide: `docs/02-architecture/ml-engineer-guide.md` *(not re-run on a clean clone during README authoring)*.
 
-**Имитация**
+---
 
-- Характеристики по открытым данным (тишина ночью, транспорт, еда, зелень, детская и деловая инфраструктура) посчитаны у всех 56 отелей зоны; ответы отельера есть только у 10. У остальных 46 шумоизоляция остаётся «неизвестно», и в интерфейсе видно, задавал ли агент вопрос отельеру (`/api/hotels/{id}/questions`).
-- Ответы отельера написаны вручную командой (Analyst и PM), не языковой моделью; профили есть только у ключевой десятки отелей (`data/key_hotels.yaml`, 10 из 56). В API они отдаются с пометкой `simulated: true`. Ответ имитированного отельера не служит эталоном для метрик.
+## 📁 Repository Structure
 
-**Демо-данные (мок)**
+```text
+├── README.md                              # Project overview & documentation (this file)
+├── backend/
+│   ├── agents/llm_client.py               # Optional OpenAI-compatible LLM client + validation
+│   ├── pipeline/                          # OSM, noise map, GTFS ingestion & collection scripts
+│   ├── search/ranking.py                  # Stage A filtering & Stage B persona scoring
+│   └── requirements.txt                   # Pinned Python dependencies
+├── frontend/
+│   ├── src/services/demoAvailability.ts   # Deterministic mock availability logic
+│   └── package-lock.json                  # Pinned Node dependencies
+├── registry/
+│   ├── characteristics/                   # 8 attribute definitions & query synonyms
+│   └── sources/                           # Data source metadata & provenance rules
+├── data/
+│   ├── demo.sqlite                        # Precomputed characteristics DB
+│   ├── demo_prices.yaml                   # Mock pricing rules
+│   ├── hotelier_profiles/                 # Simulated replies (10 key hotels)
+│   ├── key_hotels.yaml                    # List of 10 key hotels
+│   └── zone.yaml                          # Berlin 1 km search zone definition
+├── eval/                                  # labels.csv, metrics.md, collect-summary.md, llm-smoke.md
+├── docs/                                  # Architecture specs, API contract, presentation & assets
+├── Dockerfile                             # 3-stage non-root build (Python 3.12.8 + Node 22.11.0)
+├── docker-compose.yml                     # Single-service Compose setup (port 8080, linux/amd64)
+├── docker-compose.override.example.yml    # Optional hot-reload dev override
+├── Makefile                               # Developer & evaluation task shortcuts
+├── ruff.toml                              # Python linter configuration
+└── .env.example                           # Environment variable template (no real secrets)
+```
 
-- **Цены, наличие и оплата** — демонстрационные, помечены «Демо-данные». Правило цен (`data/demo_prices.yaml`, поле `rule`): цены замоканы как базовая характеристика карточки Островка; диапазон цены «от» зависит от типа размещения (хостел 3 000–5 000 ₽, гостевой дом 6 000–9 000 ₽, апартаменты 9 000–13 000 ₽, отель 9 000–18 000 ₽ за ночь); конкретная цена внутри диапазона выводится из идентификатора отеля (шаг 500 ₽); цена «до» = «от» × 1,3. С реальными ценами отелей они не связаны.
-- **Наличие по датам** — демо. Считается в браузере детерминированно от идентификатора отеля (`frontend/src/services/demoAvailability.ts`): первое окно дат занято примерно у каждого пятого отеля (поэтому виден автосдвиг на соседнюю неделю), на следующие две недели скидка 10 % у части отелей. С реальным наличием не связано.
-- Фото отелей — заглушка с пометкой «иллюстрация».
+---
 
-**Демо-сценарии**
+## 📜 Data Sources, Licenses & Privacy
 
-- *Конфликт источников.* Естественное расхождение шумовой карты и оценки по OSM есть, запасной вариант (R-26) не понадобился: в профилях отельеров `demo_scenario: false`. Пример — Schoenhouse Avenue by Limehome, стороны f2 и f3: шумовая карта даёт балл около 0,99, оценка по OSM — 0,56–0,58, отельер отвечает, что во дворе тихо. Оба значения и ответ сохраняются рядом, статус остаётся «источники расходятся».
-- *Актуализация* (R-47). `make demo-expire` сдвигает срок годности `transit_frequency` одного отеля в прошлое с пометкой `demo_scenario: true`, `make refresh` находит просроченное значение и пересчитывает его по GTFS. Для этого нужны сырые данные (`data/raw/`). Это демонстрация, а не реальное устаревание.
-
-**Доля вопросов отельеру** (`eval/collect-summary.md`, `eval/metrics.md`). Порог риска шума — 55 дБ по уличной стороне, он оставлен намеренно (R-38). Агент задал вопрос 51 отелю из 56 (91 %), по ключевой десятке — 9 из 10. Ответы есть у 9 отелей из 51: профили только у ключевой десятки. Разбивка по характеристикам:
-
-| Характеристика | Спросили (вся зона) | Повод |
-|---|---|---|
-| `quiet_night` | 51 из 56 (91 %) | конфликт 10, низкая уверенность 1, риск по геоданным 40 |
-| `room_exposure` | 51 из 56 (91 %) | риск по геоданным 41, значение неизвестно 10 |
-| `soundproofing` | 51 из 56 (91 %) | значение неизвестно 51 |
-| `transit_frequency`, `food_nearby`, `kids_infra_nearby`, `business_nearby`, `green_nearby` | 0 из 56 | — |
-
-Высокая доля — по замыслу для `soundproofing`: открытого источника нет, вопрос отельеру — единственный метод.
-
-## Метрики
-
-Метрики посчитаны командой `make metrics` (`eval/metrics.md`) на ручной разметке `eval/labels.csv`: 70 меток для 10 отелей ключевой десятки, единица — сторона здания × характеристика. Разметку вели Analyst и PM, расчёт — ML engineer.
-
-| Характеристика | Совпало с разметкой | Точность |
-|---|---|---|
-| `quiet_night` | 25 из 26 | 96 % |
-| `room_exposure` | 41 из 44 | 93 % |
-| **Всего** | **66 из 70** | **94 %** |
-
-Покрытие по зоне: 100 % у `quiet_night`, `transit_frequency`, `food_nearby`, `kids_infra_nearby`, `business_nearby`, `green_nearby`; 96 % сторон у `room_exposure`; 16 % отелей (9 из 56) у `soundproofing`. Доля вопросов отельеру — в разделе выше.
-
-**Это ориентир, а не статистика.** 70 меток на 10 отелях недостаточно для статистических выводов; подробности — в «Ограничениях». `soundproofing` в точность не входит: независимой истины нет.
-
-## Маршруты
-
-Тестовых учётных данных нет: авторизации в приложении нет.
-
-| Маршрут | Что |
-|---|---|
-| `GET /` | интерфейс (собранный frontend) |
-| `GET /health` | `{"status": "ok"}`, 200 |
-| `POST /api/search` | поиск по тексту и/или критериям, персона, ограничение выдачи (`limit`, `offset`) |
-| `GET /api/hotels/{hotel_id}/explain` | объяснение одного отеля |
-| `GET /api/hotels/{hotel_id}/questions` | вопросы и ответы (имитированного) отельера, только чтение |
-| `GET /api/hotels/{hotel_id}/report` | короткий отчёт «как собирались данные» |
-| `GET /api/hotels/{hotel_id}/trace` | сырая трасса шагов агента |
-
-Формат запросов и ответов — `docs/02-architecture/search-api-contract.md`. Логи пишутся в stdout: `docker compose logs app`.
-
-## Как ранжируются отели
-
-![Этап A — отбор, этап B — балл по весам персоны, порядок выдачи и подборка «Созвездие»](./docs/assets/ranking.svg)
-
-Сначала отбор (этап A): отель исключается только при подтверждённом несоответствии, а при нехватке данных или конфликте источников попадает в блок «Не подтверждено». Затем балл (этап B): сумма «вес персоны × нормированное значение × уверенность», неизвестное значение даёт 0. Первые 5 отелей списка образуют подборку «Созвездие». Подробнее — [слайд о ранжировании](./docs/01-product/presentation/ranking-slide.md) и `backend/search/ranking.py`.
-
-## Ограничения
-
-**Цены.** Цены, наличие и оплата — демонстрационные: API Островка у нас нет. Поэтому цена не влияет на порядок выдачи: она работает как фильтр бюджета, показывается на карточке с пометкой «Демо-данные» и учитывается только при равных баллах. С реальными ценами Островка цена получит вес в профилях персон.
-
-**Относительные шкалы.** Для `transit_frequency`, `food_nearby` и `business_nearby` границы шкалы (`good` и `bad`) заданы как P10 и P90 по отелям зоны. Балл показывает место отеля среди отелей этого круга, а не абсолютное качество.
-
-**Шум по OSM — модель.** Оценка шума по OpenStreetMap — расчётная модель, откалиброванная по шумовой карте, а не измерение. Поэтому их согласие не считается независимым подтверждением.
-
-**Тишина ночью.** `ges_n` — суммарный ночной уровень шума по официальной карте Берлина 2022; состав источников подтверждён для дорог, трамвая, метро над землёй и аэропорта, для железной дороги не подтверждён. Бары, рестораны и ночные заведения в карту не входят, поэтому оценка отражает шум транспорта, а не ночную жизнь района. Проверка проведена на 26 сторонах зданий ключевой десятки (ручная разметка по спутнику и снимкам улиц): для основного метода, шумовой карты, на 10 независимых сторонах совпало 9.
-
-**Метрики качества.** Метрики посчитаны на 70 ручных метках для 10 отелей ключевой десятки (одна сторона здания × характеристика), поэтому это ориентир, а не статистически надёжная оценка. Четверть меток относится к одному отелю (Telegraphenamt), метки по `quiet_night` в основном стоят на тихих дворах, а неоднозначные стороны оставлены без метки, так что точность скорее завышена. Для `quiet_night` независимого источника шума у нас нет: метки поставлены по снимкам (трамвай, магистраль, ж/д), а оценка по OSM откалибрована по шумовой карте, их согласие не считается независимым подтверждением. 8 меток `room_exposure` поставлены только по карте OSM и частично круговые. `soundproofing` в точность не входит: проверить шумоизоляцию независимо нечем.
-
-**Прочее.**
-
-- Шумоизоляция учитывается только как «есть / нет» по ответу отельера; снижение шума в дБ не применяется.
-- Лицензия VBB GTFS уточняется (D-11); в Mobility Database указана CC BY 4.0, на сайте VBB подтверждения нет.
-- Регион один: Берлин, круг 1 км. Для других городов нужны свои данные.
-- Затенение соседними зданиями (закат), безопасность района и характеристики «днём» в прототип не вошли.
-
-## Данные и приватность
-
-- **Внешняя LLM.** Пока ключ не задан, запросы никуда не отправляются: всё работает локально, на правилах. Если `LLM_BASE_URL`, `LLM_API_KEY` и `LLM_MODEL` заданы, текст запроса пользователя, список ключей характеристик из реестра и (при разборе ответа) текст ответа отельера уходят на указанный в `LLM_BASE_URL` сервис.- **Голос.** Речь распознаёт браузер (Web Speech API, ru-RU), наш сервер звук не получает. Куда браузер отправляет аудио, зависит от браузера и его настроек.
-- **Хранится в браузере.** Только черновик текста запроса (`localStorage`), он не отправляется на сервер до отправки запроса. Учётных записей в приложении нет. Аналитические события (`track()`) в прототипе выводятся в консоль браузера.
-
-## Источники данных и лицензии
-
-Часть данных об отелях и их окружении (список отелей, координаты, контуры
-зданий, дороги, заведения) получена из OpenStreetMap.
-
-© участники OpenStreetMap (© OpenStreetMap contributors).
-Данные доступны по лицензии Open Database License (ODbL):
-https://www.openstreetmap.org/copyright
-
-Файлы в каталоге `data/`, рассчитанные на основе этих данных, распространяются
-на условиях ODbL.
-
-Шумовые карты Берлина 2022 (Umweltatlas, Senatsverwaltung Berlin): лицензия
-dl-de-zero-2.0, https://www.govdata.de/dl-de/zero-2-0. Указываем ради достоверности.
-
-VBB GTFS (Verkehrsverbund Berlin-Brandenburg): https://unternehmen.vbb.de/en/digital-services/datasets;
-лицензия уточняется (D-11).
-
-Цены, наличие, оплата и ответы отельера в демо — вымышленные или имитированные,
-помечены «Демо-данные» / «ответ имитирован».
-
-## Ссылки
-
-- Развёрнутый сервис: https://sozvezdie-routehackers.fly.dev
-- Старый фронтенд прототипа на вымышленных отелях (без backend): https://ai-os-6z9.pages.dev
-- Документация: [docs/](./docs/README.md)
+- **OpenStreetMap** (`© OpenStreetMap contributors`, Geofabrik Berlin extract) — [ODbL](https://www.openstreetmap.org/copyright). Derived datasets under `data/` are distributed under ODbL.
+- **Berlin Strategic Noise Maps 2022** (Umweltatlas, Senatsverwaltung Berlin) — [dl-de-zero-2.0](https://www.govdata.de/dl-de/zero-2-0).
+- **VBB GTFS** (Verkehrsverbund Berlin-Brandenburg) — [Datasets page](https://unternehmen.vbb.de/en/digital-services/datasets) *(license confirmation pending, `D-11`)*.
+- **Demo/Simulated Content:** Prices, availability, payment flags, placeholder images, and hotelier replies are mocked/simulated and explicitly labeled in the UI and API.
+- **Privacy:** In rule-based mode (default), no query data leaves the container. If LLM mode is enabled, query text, registry attribute keys, and hotelier reply text (during parsing) are sent to `LLM_BASE_URL`. Voice recognition uses the browser's Web Speech API (`ru-RU`) — audio never reaches the backend server. Only the query draft is stored in browser `localStorage`; there are no user accounts, and prototype `track()` analytics log only to the browser console.
