@@ -1,0 +1,99 @@
+.header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-8) var(--s-16);
+  padding: var(--s-12) var(--s-16);
+  min-height: 64px;
+}
+
+.logo {
+  min-height: var(--hit-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: var(--f-display);
+  font-size: var(--fs-20);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-medium);
+}
+
+.persona {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+
+.personaLabel {
+  font-size: var(--fs-12);
+  color: inherit;
+  opacity: 0.7;
+}
+
+.group {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--r-16);
+  background: var(--header-group-bg);
+}
+
+.item {
+  min-height: var(--hit-min);
+  min-width: var(--hit-min);
+  padding: 0 var(--s-12);
+  border: 0;
+  border-radius: var(--r-12);
+  background: transparent;
+  color: inherit;
+  font-size: var(--fs-14);
+  font-weight: var(--fw-medium);
+  transition: background-color var(--t-base) var(--ease-out);
+}
+
+.item[data-state='on'] {
+  background: var(--header-item-on-bg);
+  color: var(--header-item-on-ink);
+}
+
+/* Экран выдачи: чужие персоны недоступны, выбранная остаётся яркой. */
+.item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.item[data-state='on']:disabled {
+  opacity: 1;
+}
+
+
+
+@media (max-width: 480px) {
+  .persona {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.brand { display: flex; align-items: center; gap: var(--s-12); }
+.compare {
+  min-height: var(--hit-min);
+  padding: 0 var(--s-8);
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--fs-14);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Знак-островок из салатовых точек перед названием; высота знака близка к высоте строки названия. */
+.logo { display: inline-flex; align-items: center; gap: var(--s-8); }
+.mark { display: inline-flex; color: var(--c-lime); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c-lime) 55%, transparent)); }
+/* На светлом экране салатовые точки получают тонкий зелёный ободок, чтобы читались на белом. */
+:global([data-theme='day']) .mark circle { stroke: var(--c-success-ink); stroke-width: 0.025; }

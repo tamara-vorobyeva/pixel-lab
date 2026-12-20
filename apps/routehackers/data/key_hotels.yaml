@@ -1,0 +1,52 @@
+# Ключевая десятка: отели для ручной работы (ответы имитированного отельера, разметка метрик).
+# Критерии записаны до отбора (guide, раздел 4, п. 7). Кандидатов предложит ML engineer
+# после чтения выгрузки OSM; утверждает PM (D-13).
+status: approved             # criteria_only -> proposed -> approved; утверждено PM 2026-10-26 (D-13)
+selection_rules:
+  - Только отели с контуром здания (building_geom не NULL), внутри круга data/zone.yaml.
+  - 10 отелей; каждый критерий ниже закрыт минимум одним отелем.
+  - Для каждого кандидата записывается, какой критерий он закрывает и по каким числам из выгрузки.
+  - Выбор не подгоняется под ожидаемую разметку: критерии проверяются по тегам и расстояниям OSM.
+criteria:
+  - id: both_sides
+    text: Есть стороны и на улицу, и во двор (K28)
+  - id: noisy_street
+    text: Шумная уличная сторона - магистраль, трамвай или S-Bahn рядом (K01)
+  - id: quiet
+    text: Тихий отель, для контраста
+  - id: hostel_or_guest_house
+    text: Хостел или гостевой дом ("Соло")
+  - id: green_or_playground
+    text: Парк или детская площадка рядом ("Семья")
+  - id: business_area
+    text: Деловой квартал рядом ("Бизнес")
+  - id: noise_osm_divergence
+    text: Расхождение шумовой карты и OSM - готовый конфликт для обяз. 3 (если найдётся)
+# Предложение ML engineer 26.10.2026. Числа - из eval/key-hotel-candidates.md (прокси из OSM и шумовых точек;
+# сами характеристики ещё не посчитаны). ges_n - макс/мин dB(A) шумовых точек в 30 м от контура.
+# Критерий "noise_osm_divergence" в этой сессии подтвердить нельзя (нет сторон здания): Melia - гипотеза для проверки в сессии 3.
+# Сессия 3 (26.10.2026): гипотеза по Meliá не проверяется - у здания нет точек шумовой карты. По решению PM критерий
+# noise_osm_divergence перенесён на Generator Berlin Mitte, сторона f5 (eval/noise-compare.md, handoff сессии 3).
+# Позже в тот же день PM изменил допуск конфликта на 0.4: у Generator f5 разница 0.33, конфликта больше нет.
+# Критерий noise_osm_divergence перенесён на Schoenhouse Avenue by Limehome (стороны f2, f3: карта 40 дБ, OSM 51 дБ; разница 0.41 и 0.43).
+candidates:
+  - {hotel_id: osm_way_23748095, name: Motel One Berlin-Hackescher Markt, type: hotel, closes: [noisy_street],
+     why: "S-Bahn и трамвай в 100 м; ges_n 76.6/48.2 - самый высокий максимум среди отелей с контуром"}
+  - {hotel_id: osm_node_5011909322, name: Pension Mädchenkammer, type: hostel, closes: [quiet, hostel_or_guest_house, green_or_playground],
+     why: "ges_n 39.8/36.8 - самый низкий максимум в выборке; нет магистрали в 30 м; рядом парк и площадка"}
+  - {hotel_id: osm_node_3780384061, name: Generator Berlin Mitte, type: hostel, closes: [both_sides, hostel_or_guest_house],
+     why: "street_frac 0.30: большая часть контура далеко от улицы; ges_n 58.3/41.2"}
+  - {hotel_id: osm_way_24531220, name: Hotel MANI by AMANO, type: hotel, closes: [both_sides],
+     why: "street_frac 0.40, secondary в 30 м; ges_n 60.5/39.3 (разброс между сторонами 21 дБ)"}
+  - {hotel_id: osm_node_1349696692, name: Eurostars Berlin, type: hotel, closes: [business_area, noisy_street],
+     why: "43 объекта office/коворкинга в 200 м; ges_n 73.7/63 - шумно со всех сторон; secondary, S-Bahn, трамвай"}
+  - {hotel_id: osm_node_10264516383, name: Telegraphenamt, type: hotel, closes: [green_or_playground],
+     why: "парк и площадка в 150 м; ges_n 64.5/45.8"}
+  - {hotel_id: osm_node_858215944, name: Gästehaus der Humboldt-Universität zu Berlin, type: guest_house, closes: [hostel_or_guest_house, green_or_playground],
+     why: "гостевой дом (институциональный); парк рядом, tertiary в 30 м; ges_n 60.8/43.8"}
+  - {hotel_id: osm_node_2776767374, name: Hotel Hackescher Markt, type: hotel, closes: [business_area],
+     why: "street_frac 0.0 (контур не у улицы - возможен внутренний двор), но S-Bahn в 100 м; 40 объектов office в 200 м; ges_n 58.4/49.3. Проверить в сессии 3"}
+  - {hotel_id: osm_node_11690717085, name: Schoenhouse Avenue by Limehome, type: apartment, closes: [both_sides, green_or_playground, noise_osm_divergence],
+     why: "тип apartment; secondary в 30 м; парк и площадка рядом; ges_n 60.7/36.7 (разброс 24 дБ). Дворовые стороны f2, f3: карта 40 дБ, расчёт по OSM 51 дБ (разница 0,41 и 0,43 при допуске 0,4) - OSM не учитывает экранирование Schönhauser Allee, ответ отельера уточняет номера"}
+  - {hotel_id: osm_node_66917107, name: Meliá Berlin, type: hotel, closes: [],
+     why: "было: гипотеза расхождения карты и OSM (ges_n 47.8/47.1 по точкам соседних зданий в 30 м). Сессия 3: у здания Meliá и на его линии застройки точек карты нет - гипотеза не проверяется; критерий перенесён на Generator (решение PM 26.10.2026). Оставить в десятке или заменить - решает PM"}

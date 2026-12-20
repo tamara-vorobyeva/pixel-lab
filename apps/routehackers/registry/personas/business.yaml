@@ -1,0 +1,5 @@
+key: business
+title: Бизнес
+weights: {quiet_night: 0.49, soundproofing: 0.10, business_nearby: 0.29, transit_frequency: 0.12}
+demo_weights: {price: 0}       # R-30: цена в балле не участвует  # R-46: soundproofing 0.10 из quiet_night
+defaults: {dates: nearest_work_week, guests: 1}

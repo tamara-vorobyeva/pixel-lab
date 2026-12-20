@@ -6,17 +6,15 @@
 
 **My role:** Analyst and UX designer in the six-member team InGENiosas; I did the research, the user flows and the accessibility design. Claude Code wrote the code in several iterations under my direction.
 
-> Built at the 2nd Femtech Hackathon - Yes We Tech, 6-7 November 2026, Málaga, supported by the Google Safety Engineering Center (GSEC). Independent hackathon project, not an official product of the organizers. Mentor, company and job data are fictional and course data is sample data; the role models are real public figures.
+> Built at the 2nd Femtech Hackathon (IIº Hackathona Yes We Tech), 6-7 November 2026, Málaga, supported by the Google Safety Engineering Center (GSEC). Independent hackathon project, not an official product of the organizers. Mentor, company and job data are fictional and course data is sample data; the role models are real public figures.
 
 > **Status (December 2026):** hackathon prototype, not a launched product. First prize (team result). The platform runs in the browser; messaging, videos, mentor and company profiles are simulated.
 
 <p align="center">
-  <img src="docs/screenshots/01-home-dashboard.png" alt="Screenshot 1" width="380">
-  <img src="docs/screenshots/02-courses-filters.png" alt="Screenshot 2" width="380">
-</p>
-<p align="center">
-  <img src="docs/screenshots/03-job-offer.png" alt="Screenshot 3" width="380">
-  <img src="docs/screenshots/04-accessibility-settings.png" alt="Screenshot 4" width="380">
+  <img src="docs/screenshots/01-home-dashboard.png" alt="Screenshot 1" width="24%">
+  <img src="docs/screenshots/02-courses-filters.png" alt="Screenshot 2" width="24%">
+  <img src="docs/screenshots/03-job-offer.png" alt="Screenshot 3" width="24%">
+  <img src="docs/screenshots/04-accessibility-settings.png" alt="Screenshot 4" width="24%">
 </p>
 
 ## 🔗 Links
@@ -89,7 +87,7 @@
 
 ## ✅ Results
 
-- First prize at the 2nd Femtech Hackathon - Yes We Tech, with the maximum score (5/5) for alignment with the challenge and for technical execution (team result).
+- First prize at the 2nd Femtech Hackathon, with the maximum score (5/5) for alignment with the challenge and for technical execution (team result).
 - Selected for mentoring by TeamLabs (team result).
 - Tested by more than 200 real users.
 

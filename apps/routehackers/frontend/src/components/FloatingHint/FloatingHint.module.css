@@ -1,0 +1,53 @@
+.layer {
+  position: fixed;
+  z-index: 20;
+  top: 116px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  width: min(480px, calc(100vw - 2 * var(--s-16)));
+  pointer-events: none;
+}
+
+.hint {
+  position: relative;
+  padding: var(--s-12) calc(var(--hit-min) + var(--s-4)) var(--s-12) var(--s-16);
+  border-radius: var(--r-20);
+  background: color-mix(in srgb, var(--c-sky-deep) 78%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: var(--border-w) solid var(--c-line-on-sky);
+  box-shadow: 0 8px 28px var(--c-shadow);
+  color: var(--c-on-sky);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  border: 0;
+  background: transparent;
+  color: var(--c-on-sky-2);
+  transition: color var(--t-fast) var(--ease-out);
+}
+
+.close:hover {
+  color: var(--c-on-sky);
+}
+
+@media (min-width: 720px) {
+  .layer {
+    top: 72px;
+  }
+}

@@ -1,0 +1,26 @@
+key: business_nearby
+title: "Офисы и коворкинги"
+description: "Офисы, офисные здания и коворкинги рядом"
+scope: hotel
+value_type: number
+unit: "places"
+methods: ["computed_geo"]
+sources: ["osm_geofabrik"]
+tools:
+  computed_geo: {tool: osm_features_in_radius, params: {"tags": {"office": ["*"], "building": ["office"], "amenity": ["coworking_space"]}, "radius_m": 500, "skip_nodes_inside_matched_buildings": true, "value": "count", "breakdown_by": ["office", "amenity", "building"], "context": {"landuse_commercial": {"tags": {"landuse": ["commercial"]}, "radius_m": 500}, "coworking": {"tags": {"amenity": ["coworking_space"], "office": ["coworking"]}, "radius_m": 1000}}}}
+depends_on: []
+scoring:
+  higher_is_better: true
+  good: 96   # P10/P90 зоны, 2026-10-26 (стартовое значение R-34: 50)
+  bad: 46.5   # P10/P90 зоны, 2026-10-26 (стартовое значение R-34: 5)
+# из таблицы (как считать уверенность): computed_geo: 0,7
+confidence_rules:
+  computed_geo:
+    - {when: {}, value: 0.7, basis: "Офисы в OSM размечены неравномерно"}
+  min_completeness: 0.5
+conflict_tolerance: 0.3
+ttl_days: 365
+hotelier_question: null
+hotelier_role: value
+query_synonyms: ["деловой центр", "офис", "конференция", "выставка", "Messe", "коворкинг", "офисы", "деловой район", "бизнес-центр", "офисный центр"]
+persona_relevance: {"business": "high", "family": "low", "solo": "low"}

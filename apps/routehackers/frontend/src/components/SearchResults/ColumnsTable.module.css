@@ -1,0 +1,21 @@
+.scroll { overflow-x: auto; border-radius: var(--r-24); background: var(--c-surface); }
+.table { width: 100%; min-width: 860px; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-14); line-height: 20px; color: var(--c-ink); }
+.table th, .table td { text-align: left; vertical-align: top; padding: var(--s-12); border-bottom: var(--border-w) solid var(--c-line); }
+.corner { width: 168px; }
+.table thead th, .table thead td { position: sticky; top: 0; z-index: 1; background: var(--c-surface); }
+.table th:first-child, .table td:first-child { position: sticky; left: 0; background: var(--c-surface); }
+.table thead td:first-child { z-index: 2; }
+.head { font-weight: var(--fw-medium); }
+.name { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-16); text-wrap: balance; }
+.sub { display: block; font-size: var(--fs-12); line-height: 16px; font-weight: 400; color: var(--c-ink-muted); }
+.rowHead { font-weight: var(--fw-medium); color: var(--c-ink-muted); }
+.cell { overflow-wrap: anywhere; }
+.actions { border-bottom: 0; }
+.btns { display: flex; flex-direction: column; align-items: center; gap: var(--s-8); }
+.actions { text-align: center; }
+.photo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-12); margin-bottom: var(--s-8); background: var(--c-surface-2); }
+.link { display: flex; align-items: center; justify-content: center; width: 100%; min-height: var(--hit-min); padding: 0; border: 0; background: none; color: var(--c-blue); text-decoration: underline; text-underline-offset: 3px; font-size: var(--fs-14); }
+.pay { width: 100%; min-height: var(--hit-min); padding: 0 var(--s-12); border: 0; border-radius: var(--r-16); background: var(--c-lime); color: var(--c-lime-ink); font-weight: var(--fw-medium); }
+.pay:disabled { opacity: .45; cursor: default; }
+.fav { display: inline-grid; place-items: center; min-width: 52px; min-height: 52px; border-radius: var(--r-16); border: 0; background: none; color: var(--c-ink-muted); }
+.fav[aria-pressed='true'] { color: var(--c-lime); }

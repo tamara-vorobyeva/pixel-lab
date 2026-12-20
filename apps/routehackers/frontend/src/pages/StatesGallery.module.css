@@ -1,0 +1,4 @@
+.page { padding: var(--s-24) var(--s-16); display: flex; flex-direction: column; gap: var(--s-16); max-width: 960px; margin: 0 auto; }
+.night { background: linear-gradient(180deg, var(--c-sky), var(--c-sky-deep)); color: var(--c-on-sky); border-radius: var(--r-24); padding: var(--s-16); min-height: 420px; overflow: hidden; }
+.day { background: var(--c-surface); border-radius: var(--r-24); padding: var(--s-16); border: var(--border-w) solid var(--c-line); }
+.narrow { max-width: 460px; }

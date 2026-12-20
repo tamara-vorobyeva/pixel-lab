@@ -1,0 +1,62 @@
+key: quiet_night
+title: "Тишина ночью"
+description: "Источники шума по сторонам здания: дороги по классу, ж/д и трамвай, бары/клубы, аэропорт, стадионы; оценка по фасадам"
+scope: facade
+value_type: score_0_1
+unit: null
+methods: ["open_data", "computed_geo", "hotelier"]
+sources: ["berlin_noise_2022", "osm_geofabrik", "hotelier"]
+tools:
+  open_data:
+    tool: noise_map_at_facade
+    params:
+      field: ges_n              # L_N всех источников; отдельного слоя L_N в WFS нет (eval/noise-wfs.md)
+      # ниже - предложение ML engineer (сессия 3), ждёт PM
+      match_dist_m: 4           # точка карты относится к фасаду, если лежит не дальше этого от стороны
+      aggregate: median         # median | max | mean (энергетическое); медиана гасит углы здания
+      neighbour_along_m: 20     # у здания отеля своих точек нет: точки соседей на той же линии застройки в пределах 20 м от концов стороны
+      neighbour_for: [street]   # только для уличных сторон: «тот же фронт улицы»; у дворовых сторон соседские точки не сравнимы (Eurostars)
+      point_radius_m: 30        # без контура: точки вокруг точки отеля
+      quiet_db: 40              # балл 1: ночной ориентир ВОЗ (Night Noise Guidelines 2009, L_night 40 dB)
+      loud_db: 65               # балл 0; гипотеза
+      risk_street_db: 55        # уличная сторона с таким уровнем (карта или OSM-оценка) - повод спросить отельера (R-15); PM 26.10.2026
+  computed_geo:
+    tool: facade_noise
+    params:
+      # всё ниже - предложение ML engineer (сессия 3), ждёт PM; модельная оценка, не замер
+      quiet_db: 40              # та же шкала, что у карты: иначе сравнение для конфликта бессмысленно
+      loud_db: 65
+      radius_m: 150
+      ref_distance_m: 10        # уровень источника задан на 10 м
+      min_distance_m: 5
+      line_decay_db_per_decade: 10    # дорога и рельсы - линейный источник
+      point_decay_db_per_decade: 20   # бар и клуб - точечный источник
+      screened_attenuation_db: 13     # здание на линии видимости; подобрано по смещению OSM-оценки к карте на дворовых сторонах (сессия 3: 20 -> 13, среднее смещение -7.2 -> -1.3 дБ)
+      background_db: 35               # нет источников в радиусе
+      open_buildings: [viaduct, bridge, roof, carport]   # не экранируют (виадук S-Bahn - сам источник шума)
+      road_levels_db: {motorway: 66, trunk: 64, primary: 62, secondary: 58, tertiary: 54, unclassified: 48, residential: 46, living_street: 40, pedestrian: 35}
+      rail_levels_db: {light_rail: 60, rail: 60, tram: 55, subway: 55}
+      venue_levels_db: {nightclub: 55, bar: 50, pub: 50, biergarten: 48}
+      venue_open_at: "Sat 01:00"      # заведение шумит, если открыто в это время
+      venue_hours_unknown: count      # count | skip: заведение без opening_hours считать открытым
+depends_on: ["room_exposure"]
+scoring:
+  higher_is_better: true
+# из таблицы (как считать уверенность): open_data L_N: 0,85; computed_geo: 0,7 с контуром здания, 0,5 без; оба согласны → max+0,05; расходятся → conflict; hotelier: 0,9
+confidence_rules:
+  open_data:
+    - {when: {"evidence_flag": "own_facade_points"}, value: 0.85, basis: "Официальная карта L_N у фасада здания"}
+    # предложение ML engineer (сессия 3), ждёт PM: карта оценивает жилые дома, у здания отеля своих точек часто нет
+    - {when: {}, value: 0.6, status: inferred, basis: "Карта L_N у соседнего дома на той же улице: у здания отеля своих точек нет"}
+  computed_geo:
+    - {when: {"evidence_flag": "building_contour"}, value: 0.7, basis: "Контур здания найден в OSM"}
+    - {when: {}, value: 0.5, basis: "Контура здания нет, расчёт от точки"}
+  hotelier:
+    - {when: {}, value: 0.9, basis: "Ответ отельера (имитация)"}
+  min_completeness: 0.5
+conflict_tolerance: 0.4   # решение PM 26.10.2026: на шкале 40-65 дБ это 10 дБ, около полутора погрешностей OSM-оценки (eval/noise-compare.md); было 0.3
+ttl_days: 180
+hotelier_question: "Какие номера выходят во двор? Есть ли шумоизоляция окон?"
+hotelier_role: evidence_only
+query_synonyms: ["тихий", "тихо", "тишина", "выспаться", "без шума", "спокойный", "спокойно", "спокойная", "нешумно", "нешумная"]   # PM 27.10.2026: тихо, нешумно(-ая), спокойно(-ая)
+persona_relevance: {"business": "high", "family": "medium", "solo": "high"}   # R-46: у «Семьи» 0.22 < 0.25

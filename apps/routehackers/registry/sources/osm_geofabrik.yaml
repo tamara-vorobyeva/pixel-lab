@@ -1,0 +1,11 @@
+# Ограничения из таблицы: Полнота тегов (этажность, opening_hours, wheelchair) не замерена (шаг 4 инструкции). Атрибуция OSM в UI
+id: osm_geofabrik
+name: "OpenStreetMap: выгрузка Geofabrik «Berlin»"
+provider_url: "https://download.geofabrik.de/europe/germany/berlin-latest.osm.pbf"
+access: download_extract
+license: "ODbL-1.0"
+cost: free
+coverage: ["world"]
+update_frequency: "Расписание на странице не указано"
+tool: "osm_features_in_radius"
+verified_on: "2026-10-25"

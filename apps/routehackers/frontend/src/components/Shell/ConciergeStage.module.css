@@ -1,0 +1,155 @@
+.stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 64px);
+  color: var(--c-on-sky);
+}
+
+.area {
+  position: relative;
+  flex: 1;
+  min-height: 400px;
+  margin: 0 var(--s-16);
+}
+
+.hero {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-16);
+  text-align: center;
+  padding: var(--s-48) var(--s-8) 0;
+}
+
+.title {
+  max-width: 18ch;
+  font-size: clamp(28px, 8vw, var(--fs-48));
+  line-height: 1.08;
+}
+
+.lead {
+  max-width: 44ch;
+  font-size: var(--fs-16);
+  color: var(--c-on-sky-2);
+}
+
+.dock {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-12);
+  padding: var(--s-8) var(--s-16) var(--s-24);
+}
+
+/* Подпись шага демо: крупно, в рамке цвета акцента, чтобы её нельзя было не заметить. */
+.demoNote {
+  white-space: pre-line;
+  max-width: 560px;
+  margin: 0 var(--s-8) var(--s-8);
+  padding: var(--s-12) var(--s-16);
+  border: 2px solid var(--c-lime);
+  border-radius: var(--r-16);
+  background: var(--c-shadow);
+  text-align: center;
+  font-size: var(--fs-16);
+  line-height: 22px;
+  color: var(--c-on-sky);
+}
+.demoNote strong {
+  display: block;
+  margin-bottom: var(--s-4);
+  font-size: var(--fs-14);
+  color: var(--c-lime);
+}
+
+.status {
+  min-height: 22px;
+  max-width: 520px;
+  text-align: center;
+  font-size: var(--fs-14);
+  color: var(--c-on-sky-2);
+}
+
+/* Шаги поиска: крупно и сверху сцены, а не мелким текстом внизу экрана. */
+.stepLine {
+  position: absolute;
+  top: var(--s-24);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  margin: 0 auto;
+  max-width: 520px;
+  padding: 0 var(--s-8);
+  text-align: center;
+  font-size: var(--fs-24);
+  line-height: 30px;
+  font-weight: var(--fw-medium);
+  color: var(--c-on-sky);
+}
+
+.retry {
+  min-height: var(--h-ctl-m);
+  padding: 0 var(--s-24);
+  border: 0;
+  border-radius: var(--r-16);
+  background: var(--c-accent-on-sky);
+  color: var(--c-accent-on-sky-ink);
+  font-weight: var(--fw-medium);
+}
+
+.skip {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-14);
+  color: var(--c-on-sky-2);
+}
+
+.tip {
+  font-size: var(--fs-14);
+  line-height: 20px;
+}
+
+/* Ход поиска: без искусственных пауз; блок проявляется, только если поиск длится заметно (нет мигающего экрана). */
+.progress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-8);
+  opacity: 0;
+  animation: progress-in var(--t-base) var(--ease-out) 400ms forwards;
+}
+.progressTitle { font-size: var(--fs-20); font-weight: var(--fw-medium); }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-4); font-size: var(--fs-14); color: var(--c-on-sky-2); text-align: center; }
+@keyframes progress-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .progress { animation-duration: 1ms; } }
+.tip { max-width: 44ch; margin-top: var(--s-16); font-size: var(--fs-18); line-height: 26px; color: var(--c-on-sky-2); }
+.skip { min-height: 56px; display: flex; align-items: center; font-size: var(--fs-14); color: var(--c-on-sky-2); }
+
+
+
+@media (max-width: 600px) { .tip { display: none; } }
+.scope { display: inline-flex; align-items: center; gap: var(--s-8); margin-top: var(--s-12); padding: var(--s-4) var(--s-4) var(--s-4) var(--s-16); border: var(--border-w) solid var(--c-on-sky-2); border-radius: var(--r-16); font-size: var(--fs-14); color: var(--c-on-sky-2); }
+.scopeBtn { min-height: 32px; padding: 0 var(--s-12); border: 0; border-radius: var(--r-16); background: var(--c-surface); color: var(--c-ink); font-size: var(--fs-14); }
+.scopePop { max-width: min(320px, calc(100vw - 32px)); padding: var(--s-12) var(--s-16); border-radius: var(--r-16); background: var(--c-surface); color: var(--c-ink); font-size: var(--fs-14); line-height: 20px; box-shadow: 0 4px 16px var(--c-shadow); z-index: 20; }
+.scopePop ul { margin: var(--s-8) 0 0; padding-left: var(--s-16); }
+.scopeArrow { fill: var(--c-surface); }
+
+/* Запасной путь демо (правка плашек): спокойнее главного. */
+.demoNote[data-part='fix'] { border-color: var(--c-on-sky-2); }
+.demoNote[data-part='fix'] strong { color: var(--c-on-sky-2); }
+
+/* Телефон: сообщение об ошибке микрофона всплывает над экраном и не двигает вёрстку. */
+@media (max-width: 600px) {
+  .toast { position: fixed; left: var(--s-16); right: var(--s-16); bottom: var(--s-16); z-index: 30; max-width: none; padding: var(--s-12) var(--s-16); border-radius: var(--r-16); background: var(--c-ink); color: var(--c-on-sky); box-shadow: 0 4px 16px var(--c-shadow); }
+}
