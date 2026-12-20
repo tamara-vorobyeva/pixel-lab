@@ -1,8 +1,0 @@
-.overlay { position: fixed; inset: 0; background: var(--c-shadow); z-index: 60; }
-.dialog { position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); padding: var(--s-24); background: var(--c-surface); color: var(--c-ink); border-radius: var(--r-24); display: flex; flex-direction: column; gap: var(--s-12); }
-.title { margin: 0; font-size: var(--fs-20); }
-.text { margin: 0; font-size: var(--fs-14); line-height: 20px; color: var(--c-ink); }
-.actions { display: flex; justify-content: flex-end; gap: var(--s-12); margin-top: var(--s-8); }
-.btn { min-height: var(--h-ctl-m); padding: 0 var(--s-16); border: 2px solid var(--c-lime); border-radius: var(--r-16); background: var(--c-surface); color: var(--c-lime-ink); font-size: var(--fs-14); font-weight: var(--fw-medium); transition: background var(--t-fast) var(--ease-out); }
-.btn:hover, .btn:active { background: var(--c-lime); }
-@media (max-width: 420px) { .actions { flex-direction: column-reverse; } .btn { width: 100%; } }

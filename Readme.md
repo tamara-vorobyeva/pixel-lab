@@ -8,6 +8,11 @@ Welcome to my personal web development sandbox. This repository contains my curr
 
 You can test and review my active projects instantly in your browser:
 
+### App AdaptaTech
+
+### App Hackathon O!strovok
+
+### Chatbot
 
 ### Workflow automation for hackathon 
 * 👥 **[Teamfinder](automations/teamfinder-hackathon)** (Case study)
@@ -37,7 +42,7 @@ You can test and review my active projects instantly in your browser:
 
 ### 🎮 Pixel-Games (experiments)
 You can play the live games directly in your browser:
-
+* 🕹️ **[Granny-dog-game](https://dog-granny-game.pages.dev)** 
 * 🕹️ **[Dog-cat-game](https://dog-cat-game.pages.dev)** 
 * 🕹️ **[Dog-adventure-game](https://dog-adventure.pages.dev/)**
 
