@@ -9,6 +9,15 @@ Welcome to my personal web development sandbox. This repository contains my curr
 You can test and review my active projects instantly in your browser:
 
 
+### AdaptaTech
+
+
+### Chatbot 
+
+
+### O!Hackathon
+
+
 ### Workflow automation for hackathon 
 * 👥 **[Teamfinder](automations/teamfinder-hackathon)** (Case study)
   * **What it is:** An independent low-code tool for team formation at the Ostrovok hackathon. I own the scope, decisions and quality gates; Claude drafts the specification, and Claude Code implements it.
@@ -35,9 +44,19 @@ You can test and review my active projects instantly in your browser:
   * **Highlights:** Fully responsive layout, deployed on Cloudflare's global CDN.
 
 
+* ✨ **[Sozvezdie](apps/app-travel-hackathon)** (Case study)
+  * **What it is:** A solo hackathon prototype of explainable hotel search in Berlin, built for Ostrovok Hackathon 2026; Claude Code helped design the architecture and wrote the code under my supervision.
+  * **The Brief:** Find a hotel from a plain-language request and show what is confirmed by open data, what is inferred and what is unknown.
+  * **Tech Stack:** Python, SQLite, OpenStreetMap, Berlin noise maps, VBB GTFS, DeepSeek API, Docker, Fly.io, Claude Code.
+  * **My Role & Implementation:**
+    * **Product Governance:** Characteristics registry with source, method, confidence and expiry for every value.
+    * **Quality Assurance:** 70 manual labels, quality metrics with documented limits, LLM smoke test.
+  * **Highlights:** 94% agreement with manual labels (orientation on 70 labels); deployed on Fly.io as a solo participant.
+
 ### 🎮 Pixel-Games (experiments)
 You can play the live games directly in your browser:
 
+* 🕹️ **[Dog-granny-game](https://dog-granny-game.pages.dev/)** 
 * 🕹️ **[Dog-cat-game](https://dog-cat-game.pages.dev)** 
 * 🕹️ **[Dog-adventure-game](https://dog-adventure.pages.dev/)**
 
