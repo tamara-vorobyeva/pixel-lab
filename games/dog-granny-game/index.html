@@ -2042,15 +2042,16 @@
     // Группа из 5 семейных фотографий бабушки в рамках над телевизором
     function drawFamilyPhotos() {
       const frames = [
-        { x: 618, y: 100, w: 46, h: 56, type: "couple", bg: "#e7d8c1" },
-        { x: 672, y: 92,  w: 58, h: 46, type: "family", bg: "#e2d4be" },
-        { x: 738, y: 96,  w: 48, h: 58, type: "child",  bg: "#eadcc6" },
-        { x: 632, y: 164, w: 56, h: 44, type: "dog",    bg: "#e5d7c0" },
-        { x: 696, y: 148, w: 48, h: 58, type: "grand",  bg: "#dfd0b8" }
+        { x: 0,   y: 0,  w: 46, h: 56, type: "couple", bg: "#e7d8c1" },
+        { x: 58,  y: 0,  w: 58, h: 46, type: "family", bg: "#e2d4be" },
+        { x: 124, y: 0,  w: 48, h: 58, type: "child",  bg: "#eadcc6" },
+        { x: 28,  y: 72, w: 56, h: 44, type: "dog",    bg: "#e5d7c0" },
+        { x: 100, y: 72, w: 48, h: 58, type: "grand",  bg: "#dfd0b8" }
       ];
 
       ctx.save();
-      ctx.translate(268, 78); // над столиком, ниже
+      ctx.translate(905, 178); // над столиком, ниже
+      ctx.scale(0.8, 0.8);    // рамки поменьше, зазоры между ними не дают им налезать друг на друга
       frames.forEach(f => {
         ctx.fillStyle = "rgba(89, 64, 46, 0.16)";
         ctx.fillRect(f.x + 3, f.y + 3, f.w, f.h);
@@ -2554,6 +2555,8 @@
         ctx.fill();
       });
 
+      // Отпечаток лапки виден, только пока собака не лежит на коврике (иначе торчит из-под спины)
+      if (isOnStartMat(dog.x, dog.y)) return;
       const px = mx + mw / 2;
       const py = my + mh / 2 + 4;
       ctx.fillStyle = "#9e673d";
@@ -3765,50 +3768,42 @@
       ctx.rotate(bodyRot);
 
       // ===== ХВОСТ =====
+      // Сужающийся к кончику хвост: основание спрятано под корпусом на верху крупа
       const tailDown = frozenByGrandma || scaredByRobot || dog.hiding || mode === "flee" || mode === "grandmaCaught" || mode === "guiltyWalk";
+      const tailBX = -37;
+      const tailBY = lyingDown ? 1 : (dog.running ? -12 : -9);
+      function drawTaperedTail(cx, cy, ex, ey, r0, r1) {
+        ctx.fillStyle = "#18181b";
+        for (let i = 0; i <= 14; i++) {
+          const t = i / 14, u = 1 - t;
+          const px = u * u * tailBX + 2 * u * t * cx + t * t * ex;
+          const py = u * u * tailBY + 2 * u * t * cy + t * t * ey;
+          circle(px, py, r0 + (r1 - r0) * t, "#18181b");
+        }
+      }
       if (mode === "eatBone" || mode === "winFeast") {
         // «Хвост-пропеллер» (размытый веер от бешеного восторга!)
         ctx.save();
         ctx.fillStyle = "rgba(24, 24, 27, 0.22)";
         ctx.beginPath();
-        ctx.moveTo(-43, -6);
-        ctx.arc(-43, -6, 22, Math.PI * 0.85, Math.PI * 1.55);
+        ctx.moveTo(tailBX, tailBY);
+        ctx.arc(tailBX, tailBY, 24, Math.PI * 0.85, Math.PI * 1.55);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = "#18181b";
-        ctx.lineWidth = 8.5;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(-43, -6);
-        ctx.lineTo(-55, -18 + Math.sin(animTime * 1.5) * 12);
-        ctx.stroke();
         ctx.restore();
+        drawTaperedTail(tailBX - 10, tailBY - 3, -52, tailBY - 12 + Math.sin(animTime * 1.5) * 12, 5, 3.2);
       } else if (mode === "catShock" || mode === "robotShock") {
-        // Хвост встал дыбом вертикально вверх!
-        ctx.strokeStyle = "#18181b";
-        ctx.lineWidth = 10;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(-43, -6);
-        ctx.lineTo(-47 + Math.sin(animTime * 1.8) * 3, -32);
-        ctx.stroke();
+        // Хвост встал дыбом вверх!
+        drawTaperedTail(tailBX - 8, tailBY - 8, -45 + Math.sin(animTime * 1.8) * 3, tailBY - 26, 5, 3);
+      } else if (mode === "matSad") {
+        // Хвост грустно лежит на коврике, чуть подрагивая кончиком при запахе пирожков
+        const wistful = isSniffingPies ? Math.sin(animTime * 0.45) * 3.5 : 0;
+        drawTaperedTail(tailBX - 10, tailBY + 5, -60, tailBY - 3 + wistful, 6, 3.6);
+      } else if (tailDown) {
+        // Хвост трусливо поджат
+        drawTaperedTail(tailBX - 10, tailBY + 3, -45, tailBY + 17, 5, 3);
       } else {
-        ctx.strokeStyle = "#18181b";
-        ctx.lineWidth = 9;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(-43, -6);
-        if (mode === "matSad") {
-          // Хвост грустно лежит на коврике, чуть подрагивая кончиком при запахе пирожков
-          const wistful = isSniffingPies ? Math.sin(animTime * 0.45) * 3.5 : 0;
-          ctx.quadraticCurveTo(-50, 6, -54, 12 + wistful);
-        } else if (tailDown) {
-          // Хвост трусливо поджат
-          ctx.quadraticCurveTo(-45, 10, -34, 18);
-        } else {
-          ctx.lineTo(-50, -13 + Math.sin(animTime * 0.35) * 4);
-        }
-        ctx.stroke();
+        drawTaperedTail(tailBX - 8, tailBY - 2, -50, tailBY - 11 + Math.sin(animTime * 0.35) * 4, 5, 3);
       }
 
       // ===== ЛАПЫ =====
@@ -3833,21 +3828,25 @@
       ctx.beginPath();
       ctx.ellipse(-34 - legStride * 0.5, 14, 12, legH, mode === "catShock" ? 0.55 : 0.22, 0, Math.PI * 2);
       ctx.fill();
-      circle(-37 - legStride * 0.5, pawY, 8, "#18181b");
+      ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
+      ctx.fillStyle = "#18181b"; ctx.beginPath(); ctx.ellipse(-37 - legStride * 0.5, pawY, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
 
       ctx.fillStyle = "#18181b";
       ctx.beginPath();
       ctx.ellipse(-26 + legStride * 0.6, 13, 14, legH + 1, mode === "catShock" ? -0.35 : 0.16, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
       ctx.fillStyle = "#18181b";
       ctx.beginPath();
       ctx.ellipse(-26 + legStride * 0.6, pawY, 10, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
 
       // ===== КОРПУС =====
-      let witherY = lyingDown ? -8 : (dog.running ? -23 : -20);
-      let croupY  = lyingDown ? -5 : (dog.running ? -14 : -11);
-      let bellyY  = lyingDown ? 11 : (dog.running ? 14 : 13);
+      let witherY = lyingDown ? -10 : (dog.running ? -23 : -20);
+      let croupY  = lyingDown ? -3 : (dog.running ? -14 : -11);
+      let bellyY  = lyingDown ? 12 : (dog.running ? 14 : 13);
 
       ctx.fillStyle = "#18181b";
       ctx.beginPath();
@@ -3859,6 +3858,12 @@
       ctx.lineTo(-22, bellyY - 3);
       ctx.quadraticCurveTo(-41, bellyY - 4, -43, croupY + 4);
       ctx.closePath();
+      ctx.fill();
+
+      // Округлый пушистый круп: плавный переход от тела к основанию хвоста
+      ctx.fillStyle = "#18181b";
+      ctx.beginPath();
+      ctx.ellipse(-31, (croupY + bellyY) / 2 + 1, lyingDown ? 15 : 14, (bellyY - croupY) / 2 + 1, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Вздыбленная шерсть на спине при «разряде» от робота
@@ -3875,13 +3880,26 @@
       }
 
       // Пышная грудь с рыжим подпалом
+      // клипуем по контуру корпуса, чтобы рыжее не вылезало на спину у шеи
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-43, croupY + 4);
+      ctx.quadraticCurveTo(-45, croupY - 2, -37, croupY);
+      ctx.lineTo(22, witherY);
+      ctx.quadraticCurveTo(36, witherY + 2, 40, 2);
+      ctx.quadraticCurveTo(38, bellyY + 2, 18, bellyY);
+      ctx.lineTo(-22, bellyY - 3);
+      ctx.quadraticCurveTo(-41, bellyY - 4, -43, croupY + 4);
+      ctx.closePath();
+      ctx.clip();
       ctx.fillStyle = "#c88a55";
       ctx.beginPath();
-      ctx.ellipse(29, 2, 13, dog.running ? 16 : 14, -0.15, 0, Math.PI * 2);
+      ctx.ellipse(36, 8, 7.5, dog.running ? 9 : 8, -0.15, 0, Math.PI * 2); // только низ груди; плечо и загривок чёрные
       ctx.fill();
+      ctx.restore();
 
       // Длинная пышная «юбочка» шерсти по низу корпуса
-      let skirtLen = lyingDown ? 7 : (dog.running ? 15 : 13);
+      let skirtLen = lyingDown ? 9 : (dog.running ? 15 : 13);
       ctx.fillStyle = "#18181b";
       for (let fx = -28; fx <= 25; fx += 8) {
         let localBelly = bellyY + 1 + (fx > 0 ? 2 : -1);
@@ -3907,19 +3925,23 @@
         ctx.beginPath();
         ctx.ellipse(30, 14, 15, 7, 0.08, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
         ctx.fillStyle = "#18181b";
         ctx.beginPath();
         ctx.ellipse(42, 15, 10, 5.5, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
       } else {
         ctx.fillStyle = "#18181b";
         ctx.beginPath();
         ctx.ellipse(23 - legStride * 0.7, 15 - frontLift * 0.5, 11, legH, mode === "catShock" ? -0.45 : -0.04, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
         ctx.fillStyle = "#18181b";
         ctx.beginPath();
         ctx.ellipse(25 - legStride * 0.7, pawY + 1 - frontLift, 9.5, 6.5, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = "rgba(90, 90, 104, 0.32)"; ctx.lineWidth = 1.1; ctx.stroke(); // лёгкий контур, чтобы лапы читались на чёрном теле
       }
 
       // ===== ГОЛОВА И ЭМОЦИИ =====
@@ -3944,8 +3966,7 @@
       }
 
       circle(headX, headY, 18.5, "#18181b");
-      circle(headX - 2, headY - 8, 13, "#222226");
-      ctx.strokeStyle = "rgba(151,111,83,0.38)";
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
       ctx.lineWidth = 1.2;
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -4424,8 +4445,7 @@
         dog.y += (472 - dog.y) * 0.08;
         if (dog.x > 88) {
           dog.x -= returnReason === "robot" ? 8.5 : 6;
-          if (returnReason === "robot" && animTime % 5 === 0) spawnDustPuff(dog.x, dog.y, 1);
-          if (time - lastStepTime > 9) {
+                    if (time - lastStepTime > 9) {
             playStep(true);
             lastStepTime = time;
           }
