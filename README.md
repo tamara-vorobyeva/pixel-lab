@@ -13,6 +13,10 @@ You can test and review my active projects instantly in your browser:
 
 
 ### Chatbot 
+* 🤖 **[ISHE TPU Admissions Bot](https://github.com/tamara-vorobyeva/tpu-energy-bot)** (Pilot)
+  * **What it is:** A Telegram bot that answers applicants' questions from one approved knowledge base. UI in Russian.
+  * **Tech Stack:** Python, aiogram, DeepSeek API, Docker, Northflank, Claude Code.
+  * **My Role:** Product and project owner: defined the scope, requirements and limits of the first version.
 
 
 ### O!Hackathon
