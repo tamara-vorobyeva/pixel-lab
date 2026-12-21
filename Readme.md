@@ -32,7 +32,7 @@ You can test and review my active projects instantly in your browser:
   * **Additionally:** A mockup for the mobile application was created.
 
 ### 📱 Web Applications & Landings
-* 👗 **[Mylook365]([https://mylook365.de](https://www.mylook365.de/)** (Live Site)
+* 👗 **[Mylook365](https://www.mylook365.de/)** (Live Site)
   * **What it is:** A non-commercial portfolio project on AI-driven delivery management: I own the scope, decisions and quality gates; Claude drafts specifications, and Claude Code works as the engineering team.
   * **The Brief:** A clickable landing-page prototype for an AI-stylist app that helps women aged 20–35 discover outfits from fashion brands. Built to collect a waitlist and attract partner brands ahead of a stakeholder review (no backend, mocked data).
   * **Tech Stack:** HTML5, CSS3, JavaScript (ES6+), Cloudflare Pages, Claude Code.
@@ -56,7 +56,7 @@ You can test and review my active projects instantly in your browser:
 ### 🎮 Pixel-Games (experiments)
 You can play the live games directly in your browser:
 
-* 🕹️ **[Dog-granny-game](https://dog-granny-game.pages.dev/)** 
+* 🕹️ **[Dog-granny-game](https://dog-granny-game.pages.dev/)** · [About](games/dog-granny-game) 
 * 🕹️ **[Dog-cat-game](https://dog-cat-game.pages.dev)** 
 * 🕹️ **[Dog-adventure-game](https://dog-adventure.pages.dev/)**
 

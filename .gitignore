@@ -47,3 +47,10 @@ secrets.env.age
 
 # Данные routehackers
 # apps/routehackers/data/
+
+# Системные файлы и редакторы
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
