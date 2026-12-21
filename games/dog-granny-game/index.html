@@ -3595,8 +3595,8 @@
       } else if (mode === "robotShock") {
         // Уши встают торчком в стороны от «разряда» пылесоса!
         const buzz = Math.sin(animTime * 1.8) * 0.22;
-        renderSingleEar(earRootX + 2, earRootY - 5, 1.85 + buzz, 37, 21);
-        renderSingleEar(earRootX - 2, earRootY, 1.45 - buzz, 38, 21);
+        renderSingleEar(earRootX + 3, earRootY - 6, 2.6 + buzz, 37, 21);
+        renderSingleEar(earRootX - 2, earRootY - 3, 2.2 - buzz, 38, 21);
       } else if (mode === "matSad") {
         // Печально опущенные уши на коврике; когда поднимает голову нюхать пирожки — уши слегка отводятся назад
         renderSingleEar(earRootX - 1, earRootY + 2, 0.14 + sniffAmt * 0.34, 38, 20);
@@ -4306,6 +4306,15 @@
       return ny < 0 && nx * nx + ny * ny >= 1; // только у стены (за задним краем ковра)
     }
 
+    // Касание пылесоса любой частью собаки: нос, грудь, бок, лапы, зад.
+    // Силуэт собаки (от попы -45 до носа +62 по ходу взгляда, по высоте от спины до лап) + радиус пылесоса 27
+    function robotTouchesDog(x, y) {
+      const along = (robotVacuum.x - x) * dog.dir;      // вдоль корпуса: + к носу, − к попе
+      const nx = (along - 8.5) / 80;                    // полудлина 53.5 + радиус робота 27
+      const ny = (robotVacuum.y - (y + 2)) / 58;        // полувысота 31 + радиус робота 27
+      return nx * nx + ny * ny < 1;
+    }
+
     function update() {
       animTime++;
       updateParticles();
@@ -4531,7 +4540,7 @@
       const robotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y + 16 - robotVacuum.y);
       const predictedRobotDistance = Math.hypot(intendedX - robotVacuum.x, intendedY + 16 - robotVacuum.y);
       const shielded = isShieldedFromRobot();
-      const robotContact = !passed && !shielded && robotDistance < 55;
+      const robotContact = !passed && !shielded && robotTouchesDog(dog.x, dog.y);
       scaredByRobot = !passed && !shielded && (robotDistance < 88 || predictedRobotDistance < 88);
       if (robotContact) {
         robotShockTimer = ROBOT_SHOCK_FRAMES;
@@ -4640,7 +4649,7 @@
       const actualRobotDistance = Math.hypot(dog.x - robotVacuum.x, dog.y + 16 - robotVacuum.y);
       const shieldedNow = isShieldedFromRobot();
       scaredByRobot = !passed && !shieldedNow && actualRobotDistance < 88;
-      if (!passed && !shieldedNow && actualRobotDistance < 55) {
+      if (!passed && !shieldedNow && robotTouchesDog(dog.x, dog.y)) {
         robotShockTimer = ROBOT_SHOCK_FRAMES;
         returnReason = "robot";
         dog.moving = false;
