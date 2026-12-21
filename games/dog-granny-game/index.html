@@ -2049,6 +2049,8 @@
         { x: 696, y: 148, w: 48, h: 58, type: "grand",  bg: "#dfd0b8" }
       ];
 
+      ctx.save();
+      ctx.translate(268, 78); // над столиком, ниже
       frames.forEach(f => {
         ctx.fillStyle = "rgba(89, 64, 46, 0.16)";
         ctx.fillRect(f.x + 3, f.y + 3, f.w, f.h);
@@ -2106,6 +2108,7 @@
         }
         ctx.restore();
       });
+      ctx.restore();
     }
 
     // Горшочки на подоконнике: круглый горшок с фиалками и горшок с фикусом
@@ -2788,7 +2791,7 @@
       if (anger <= 0.02 && which === 2) {
         // Серая кошка спокойно СИДИТ: хвост обвит вокруг лап, кончик подрагивает
         const tipSway = Math.sin(animTime * 0.065) * 6;
-        ctx.strokeStyle = "#b96325";
+        ctx.strokeStyle = "#e18a3d";
         ctx.lineWidth = 8;
         ctx.lineCap = "round";
         ctx.beginPath();
@@ -2797,7 +2800,7 @@
         ctx.stroke();
 
         // задние лапы / бёдра
-        ctx.fillStyle = "#d98236";
+        ctx.fillStyle = "#e18a3d";
         ctx.beginPath();
         ctx.ellipse(700, 436, 20, 17, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -2812,13 +2815,13 @@
         ctx.ellipse(684, 426, 7, 12, -0.1, 0, Math.PI * 2);
         ctx.fill();
         // передние лапы прямо, лапки вместе
-        ctx.strokeStyle = "#c8752f";
+        ctx.strokeStyle = "#e18a3d";
         ctx.lineWidth = 7;
         ctx.beginPath();
         ctx.moveTo(681, 432); ctx.lineTo(681, 451);
         ctx.moveTo(691, 434); ctx.lineTo(691, 451);
         ctx.stroke();
-        ctx.fillStyle = "#f7d8b0";
+        ctx.fillStyle = "#e18a3d";
         ctx.beginPath(); ctx.ellipse(680, 452, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.ellipse(692, 452, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
 
@@ -2849,7 +2852,7 @@
       if (anger <= 0.02) {
         // Спокойная кошка с плавно качающимся справа налево хвостом
         const tailSway = Math.sin(animTime * 0.065) * 16;
-        ctx.strokeStyle = "#b96325";
+        ctx.strokeStyle = "#e18a3d";
         ctx.lineWidth = 8;
         ctx.lineCap = "round";
         ctx.beginPath();
@@ -2861,12 +2864,12 @@
         );
         ctx.stroke();
 
-        ctx.fillStyle = "#d98236";
+        ctx.fillStyle = "#e18a3d";
         ctx.beginPath();
         ctx.ellipse(696, 431, 31, 16, -0.06, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = "#c8752f";
+        ctx.strokeStyle = "#e18a3d";
         ctx.lineWidth = 7;
         ctx.beginPath();
         ctx.moveTo(678, 437); ctx.lineTo(676, 451);
@@ -2906,7 +2909,7 @@
       // 1. Вздыбленный пушистый хвост-ёршик, торчащий вертикально и дрожащий
       const puffW = 8 + anger * 10;
       const tailVib = Math.sin(animTime * 1.4) * 4 * anger;
-      ctx.strokeStyle = "#b96325";
+      ctx.strokeStyle = "#e18a3d";
       ctx.lineWidth = puffW;
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -2919,7 +2922,7 @@
       ctx.stroke();
 
       // Колючие щетинки вдоль хвоста-ёршика
-      ctx.strokeStyle = "#d98236";
+      ctx.strokeStyle = "#e18a3d";
       ctx.lineWidth = 2.2;
       for (let t = 0; t < 6; t++) {
         const ty = 412 - t * 10;
@@ -2931,7 +2934,7 @@
 
       // 2. Выгнутая высокой дугой спина (классический хэллоуинский силуэт)
       const archLift = anger * 24;
-      ctx.fillStyle = "#d98236";
+      ctx.fillStyle = "#e18a3d";
       ctx.beginPath();
       ctx.moveTo(672, 434);
       ctx.quadraticCurveTo(698, 408 - archLift * 1.5, 725, 432);
@@ -2940,7 +2943,7 @@
       ctx.fill();
 
       // Вздыбленные острые «иголки» шерсти на загривке и спине
-      ctx.fillStyle = "#c87028";
+      ctx.fillStyle = "#e18a3d";
       const spikes = [
         [680, 418 - archLift * 0.65, -6, -9],
         [691, 412 - archLift * 0.92, -2, -11],
@@ -2957,7 +2960,7 @@
       });
 
       // 3. Вытянутые напряжённые лапы (на носочках!) + замах передней лапой с когтями
-      ctx.strokeStyle = "#c8752f";
+      ctx.strokeStyle = "#e18a3d";
       ctx.lineWidth = 6.5;
       ctx.beginPath();
       ctx.moveTo(686, 430 - archLift * 0.2); ctx.lineTo(684, 452);
@@ -3567,8 +3570,8 @@
         ctx.save();
         ctx.translate(rootX, rootY);
         ctx.rotate(angle);
-        ctx.fillStyle = "#09090b";
-        ctx.strokeStyle = "#050506";
+        ctx.fillStyle = "#18181b";
+        ctx.strokeStyle = "#101013";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(-width * 0.22, 0);
@@ -3826,17 +3829,17 @@
       let pawY = lyingDown ? 15 : (dog.running ? 32 : 28);
 
       // Задние лапы
-      ctx.fillStyle = "#111113";
+      ctx.fillStyle = "#18181b";
       ctx.beginPath();
       ctx.ellipse(-34 - legStride * 0.5, 14, 12, legH, mode === "catShock" ? 0.55 : 0.22, 0, Math.PI * 2);
       ctx.fill();
-      circle(-37 - legStride * 0.5, pawY, 8, "#c88a55");
+      circle(-37 - legStride * 0.5, pawY, 8, "#18181b");
 
-      ctx.fillStyle = "#1c1c20";
+      ctx.fillStyle = "#18181b";
       ctx.beginPath();
       ctx.ellipse(-26 + legStride * 0.6, 13, 14, legH + 1, mode === "catShock" ? -0.35 : 0.16, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#c88a55";
+      ctx.fillStyle = "#18181b";
       ctx.beginPath();
       ctx.ellipse(-26 + legStride * 0.6, pawY, 10, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -3879,7 +3882,7 @@
 
       // Длинная пышная «юбочка» шерсти по низу корпуса
       let skirtLen = lyingDown ? 7 : (dog.running ? 15 : 13);
-      ctx.fillStyle = "#1d1d22";
+      ctx.fillStyle = "#18181b";
       for (let fx = -28; fx <= 25; fx += 8) {
         let localBelly = bellyY + 1 + (fx > 0 ? 2 : -1);
         let wave = Math.sin(fx * 0.35 + animTime * 0.15) * 1.2;
@@ -3904,7 +3907,7 @@
         ctx.beginPath();
         ctx.ellipse(30, 14, 15, 7, 0.08, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#d1935c";
+        ctx.fillStyle = "#18181b";
         ctx.beginPath();
         ctx.ellipse(42, 15, 10, 5.5, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -3913,7 +3916,7 @@
         ctx.beginPath();
         ctx.ellipse(23 - legStride * 0.7, 15 - frontLift * 0.5, 11, legH, mode === "catShock" ? -0.45 : -0.04, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#d1935c";
+        ctx.fillStyle = "#18181b";
         ctx.beginPath();
         ctx.ellipse(25 - legStride * 0.7, pawY + 1 - frontLift, 9.5, 6.5, 0, 0, Math.PI * 2);
         ctx.fill();
