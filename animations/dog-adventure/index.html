@@ -80,7 +80,8 @@
   </div>
 
   <script>
-    // История: собака издалека видит в бассейне уток и принимает их за живых. С разбега запрыгивает
+    // История: собака издалека видит в бассейне уток и принимает их за живых.
+    // Она так в это верит, что даже чует их запах, хотя пластик ничем не пахнет. С разбега запрыгивает
     // на трамплин, проезжает на животе до края и вблизи понимает, что утки пластиковые:
     // король, полицейский и Барби. Пятится, но доска подбрасывает её всё выше и выстреливает в небо.
     // Собака плашмя падает на газон. Рядом ложится кошка, они засыпают, и каждый видит свой сон.
@@ -192,6 +193,7 @@
       MOUTH: '#7f0000',
       TONGUE: '#ff6f91',
 
+      SCENT: '#fff59d',
       BUBBLE: '#ffffff',
       BUBBLE_EDGE: '#546e7a',
       TRAIL: '#e0f7fa',
@@ -204,21 +206,22 @@
       SKID: 1,       // тормозит с заносом
       SPOT: 2,       // камера показывает, что она увидела вдалеке: бассейн с утками
       THINK: 3,      // воображает живую утку
-      BACKUP: 4,     // отходит для разбега и приседает
-      DASH: 5,       // долго бежит к бассейну
-      JUMP: 6,       // прыгает на трамплин
-      SLIDE: 7,      // едет по доске на животе до самого края
-      CLOSEUP: 8,    // глазами собаки: утки крупно, одна за другой
-      HORROR: 9,     // застыла в ужасе
-      RETREAT: 10,   // пятится, но доска подбрасывает её всё выше
-      SINK: 11,      // почти слезла, но край доски прогнулся до воды, пауза
-      FLIGHT: 12,    // доска выстреливает собаку, утки подпрыгивают
-      FALL: 13,      // тень на газоне растёт, собака падает
-      SPLAT: 14,     // лежит пластом с несчастным видом
-      CAT_COME: 15,  // подходит кошка
-      CAT_LIE: 16,   // ложится вплотную к собаке
-      DREAM: 17,     // спят рядом: собаке снится живая утка, кошке - мышка
-      IRIS_OUT: 18
+      SNIFF: 4,      // самообман: «чует» запах, который идёт от воображаемой утки
+      BACKUP: 5,     // отходит для разбега и приседает
+      DASH: 6,       // долго бежит к бассейну
+      JUMP: 7,       // прыгает на трамплин
+      SLIDE: 8,      // едет по доске на животе до самого края
+      CLOSEUP: 9,    // глазами собаки: утки крупно, одна за другой
+      HORROR: 10,    // застыла в ужасе
+      RETREAT: 11,   // пятится, но доска подбрасывает её всё выше
+      SINK: 12,      // почти слезла, но край доски прогнулся до воды, пауза
+      FLIGHT: 13,    // доска выстреливает собаку, утки подпрыгивают
+      FALL: 14,      // тень на газоне растёт, собака падает
+      SPLAT: 15,     // лежит пластом с несчастным видом
+      CAT_COME: 16,  // подходит кошка
+      CAT_LIE: 17,   // ложится вплотную к собаке
+      DREAM: 18,     // спят рядом: собаке снится живая утка, кошке - мышка
+      IRIS_OUT: 19
     };
 
     const SKID_END = 40;
@@ -226,9 +229,16 @@
     const SPOT_PAN = 42;
     const SPOT_HOLD = 46;
     const SPOT_END = SPOT_WAIT + SPOT_PAN * 2 + SPOT_HOLD;
+    // Принюхивается вверх, назад и к земле, затем блаженно замирает
+    const SNIFF_UP = 10;
+    const SNIFF_BACK = 54;
+    const SNIFF_LOW = 98;
+    const SNIFF_BLISS = 142;
+    const SNIFF_END = 206;
+    const SNIFF_PUFF = 22;   // один вдох
     const THINK_CLOUD = 24;
     const THINK_REAL = 60;   // утка в облачке превращается в живую
-    const THINK_END = 114;
+    const THINK_END = 104;
     const BACKUP_WALK = 46;
     const BACKUP_END = 66;
     const JUMP_FLIGHT = 20;
@@ -449,7 +459,11 @@
           break;
 
         case STATES.THINK:
-          if (t > THINK_END) startBackup();
+          if (t > THINK_END) goTo(STATES.SNIFF);
+          break;
+
+        case STATES.SNIFF:
+          if (t > SNIFF_END) startBackup();
           break;
 
         case STATES.BACKUP: {
@@ -576,7 +590,7 @@
         case STATES.DREAM:
           // Сопение, пока не появится облачко со сном
           if (t % 32 === 6 && t < DOG_DREAM) {
-            spawnParticle(dog.x + 18, getGroundY(dog.x + 8) - 13, 0.12, -0.2, 46, PALETTE.CERAMIC, 'zed');
+            spawnParticle(dog.x + 17, getGroundY(dog.x + 8) - 8, 0.12, -0.2, 46, PALETTE.CERAMIC, 'zed');
           }
           if (t % 32 === 22 && t < CAT_DREAM) {
             spawnParticle(cat.x + 3, getGroundY(cat.x + 2) - 11, -0.08, -0.2, 46, PALETTE.CERAMIC, 'zed');
@@ -606,7 +620,7 @@
 
     // Клик пропускает раздумья: собака сразу отходит для разбега
     window.addEventListener('click', () => {
-      if (dog.x >= DOG_DASH_X && currentState <= STATES.THINK) startBackup();
+      if (dog.x >= DOG_DASH_X && currentState <= STATES.SNIFF) startBackup();
     });
 
     // Высота подскока: большой прыжок и маленький второй
@@ -805,6 +819,11 @@
           break;
         case STATES.SPOT:
           if (t === SPOT_WAIT + SPOT_PAN + 8) soundQuack(0.05); // издалека
+          break;
+        case STATES.SNIFF:
+          // Короткие вдохи, в конце - довольный вздох
+          if (t >= SNIFF_UP && t < SNIFF_BLISS && (t - SNIFF_UP) % SNIFF_PUFF === 0) tone('sine', 250, 340, 0.13, 0.12);
+          if (t === SNIFF_BLISS) tone('sine', NOTE.G4, NOTE.C5, 0.35, 0.15);
           break;
         case STATES.THINK:
           if (t === THINK_CLOUD) soundPop();
@@ -1479,21 +1498,51 @@
       drawEllipse(bigX, bigY, 1, 1, PALETTE.BUBBLE);
     }
 
+    // Запах идёт не от бассейна, а от утки в облачке: пластик ничем не пахнет.
+    // Куда бы собака ни повернулась, струйки находят её нос
+    function drawScent() {
+      const t = stateTimer;
+      if (currentState !== STATES.SNIFF) return;
+      const px = Math.floor(dog.x);
+      const back = t >= SNIFF_BACK && t < SNIFF_LOW;
+      const low = t >= SNIFF_LOW && t < SNIFF_BLISS;
+      const fromX = px + 36;
+      const fromY = 41; // нижний край облачка
+      const noseX = back ? px - 3 : px + 19;
+      const noseY = getGroundY(px + 8) - (low ? 8 : 10) + getSniffHead(t) + 2;
+      // К повёрнутой собаке запах идёт дугой над её спиной
+      const bendX = back ? px + 8 : px + 32;
+      const bendY = back ? 30 : noseY + 2;
+
+      for (let wisp = 0; wisp < 3; wisp++) {
+        const front = (t / 48 + wisp / 3) % 1 * 1.35;
+        for (let i = 0; i < 24; i++) {
+          const u = front - i * 0.014;
+          if (u < 0 || u > 1) continue;
+          const x = (1 - u) * (1 - u) * fromX + 2 * u * (1 - u) * bendX + u * u * noseX;
+          const y = (1 - u) * (1 - u) * fromY + 2 * u * (1 - u) * bendY + u * u * noseY;
+          const wave = Math.sin(u * 22 + wisp * 2) * 1.6 * (1 - u); // у самого носа струйка ровная
+          drawPixel(x, y + wave, PALETTE.SCENT);
+        }
+      }
+    }
+
     function drawThought() {
       const t = stateTimer;
-      if (currentState !== STATES.THINK) return;
+      const sniffing = currentState === STATES.SNIFF;
+      if (currentState !== STATES.THINK && !sniffing) return;
       const ox = Math.round(dog.x) - 26;
       const cx = ox + 64;
       const cy = 28;
-      drawBubbleDots(ox + 47, 51, ox + 51, 45, t);
-      if (t < THINK_CLOUD) return;
+      if (!sniffing) drawBubbleDots(ox + 47, 51, ox + 51, 45, t); // потом кружки сменяет запах
+      if (!sniffing && t < THINK_CLOUD) return;
 
-      // Облачко раздувается, а в конце быстро сдувается
-      const grow = Math.min(clamp01((t - THINK_CLOUD + 1) / 7), clamp01((THINK_END - t + 1) / 6));
+      // Облачко раздувается, а в конце принюхивания быстро сдувается
+      const grow = sniffing ? clamp01((SNIFF_END - t + 1) / 6) : clamp01((t - THINK_CLOUD + 1) / 7);
       drawCloudBubble(cx, cy, grow);
       if (grow < 1) return;
 
-      const morph = t - THINK_REAL;
+      const morph = sniffing ? 8 : t - THINK_REAL;
       if (morph < 0) {
         drawFarDuck(cx, cy + 4);
       } else if (morph < 8) {
@@ -1666,12 +1715,6 @@
         drawRect(px + 7 + pose.twitch, frontY + 3, 3, 1, PALETTE.DOG_SHADOW);
       }
 
-      if (pose.facing) {
-        drawRect(px + 9, frontY, 1, 4, PALETTE.DOG_COLLAR);
-        drawDogFace(px + 10, surface(px + 14) - 6, pose);
-        return;
-      }
-
       // Голова не отходит от плеч дальше 3 пикселей
       const hx = px + 11;
       const hy = frontY + Math.max(-3, Math.min(3, pose.head));
@@ -1694,40 +1737,6 @@
         drawRect(hx + 3, hy + 5, 1, 2, PALETTE.DOG_WHITE);
         drawRect(hx + 3, hy + 6, 3, 1, PALETTE.DOG_WHITE);
       }
-    }
-
-    // Морда лежащей собаки повёрнута к зрителю, как у кошки: висячие уши,
-    // рыжие пятна вокруг глаз и белая полоса от лба к носу
-    function drawDogFace(fx, fy, pose) {
-      drawRect(fx + 1, fy, 7, 6, PALETTE.DOG_WHITE);
-      drawRect(fx + 2, fy + 6, 5, 1, PALETTE.DOG_WHITE);
-      drawRect(fx + 1, fy, 3, 4, PALETTE.DOG_BROWN);
-      drawRect(fx + 5, fy, 3, 4, PALETTE.DOG_BROWN);
-      drawRect(fx, fy, 1, 4, PALETTE.DOG_DARK_BROWN);
-      drawRect(fx + 8, fy, 1, 4, PALETTE.DOG_DARK_BROWN);
-      drawPixel(fx + 1, fy, PALETTE.DOG_DARK_BROWN);
-      drawPixel(fx + 7, fy, PALETTE.DOG_DARK_BROWN);
-
-      ctx.fillStyle = PALETTE.DOG_NOSE;
-      ctx.fillRect(fx + 3.5, fy + 3.5, 2, 1);
-      ctx.fillRect(fx + 4.25, fy + 4.5, 0.5, 0.5);
-      if (pose.asleep) {
-        ctx.fillRect(fx + 1.5, fy + 2.5, 2, 0.5);
-        ctx.fillRect(fx + 5.5, fy + 2.5, 2, 0.5);
-      } else {
-        ctx.fillRect(fx + 2, fy + 2, 1, 1);
-        ctx.fillRect(fx + 6, fy + 2, 1, 1);
-      }
-      if (!pose.sad) return;
-      // Опущенные уголки рта и брови домиком
-      ctx.fillRect(fx + 3.5, fy + 5, 2, 0.5);
-      ctx.fillRect(fx + 3, fy + 5.5, 0.5, 0.5);
-      ctx.fillRect(fx + 5.5, fy + 5.5, 0.5, 0.5);
-      ctx.fillStyle = PALETTE.DOG_WHITE;
-      ctx.fillRect(fx + 2, fy + 1, 1, 0.5);
-      ctx.fillRect(fx + 3, fy + 0.5, 1, 0.5);
-      ctx.fillRect(fx + 6, fy + 1, 1, 0.5);
-      ctx.fillRect(fx + 5, fy + 0.5, 1, 0.5);
     }
 
     // Глаз - чёрная точка, во сне - чёрточка
@@ -1788,6 +1797,16 @@
     // Лежит на животе, лапы вытянуты вперёд и назад
     const BELLY_LEGS = [[-4, 1], [5, 1], [-3, 1], [4, 1]];
 
+    // Высота головы при принюхивании: на каждом вдохе нос вздёргивается на пиксель
+    function getSniffHead(t) {
+      if (t < SNIFF_UP) return -1;
+      if (t >= SNIFF_BLISS) return -3;
+      const up = (t - SNIFF_UP) % SNIFF_PUFF < 9 ? 1 : 0;
+      if (t < SNIFF_BACK) return -2 - up;
+      if (t < SNIFF_LOW) return -1 - up;
+      return 3 - up;
+    }
+
     function getDogPose() {
       const t = stateTimer;
       const fastWag = Math.floor(globalFrame / 4) % 2;
@@ -1809,6 +1828,18 @@
             ear: t < 22 ? 'up' : 'down',
             legs: t < 30 ? [[2, 0], [3, 0], [3, 0], [4, 0]] : [[-1, 0], [1, 0], [0, 0], [2, 0]]
           };
+
+        case STATES.SNIFF: {
+          const bliss = t >= SNIFF_BLISS;
+          const back = t >= SNIFF_BACK && t < SNIFF_LOW;
+          const middle = Math.floor(dog.x) + 8;
+          return {
+            mirror: back, surface: x => getGroundY(back ? 2 * middle - x : x), rear: 9, front: t >= SNIFF_LOW && !bliss ? 8 : 10, head: getSniffHead(t),
+            asleep: bliss, // от блаженства жмурится
+            ear: bliss ? 'back' : 'up', tail: bliss ? [fastWag * 2 - 2, -3] : [-2, -3],
+            legs: [[-1, 0], [1, 0], [0, 0], [2, 0]]
+          };
+        }
 
         case STATES.SPOT:
         case STATES.THINK: {
@@ -1906,8 +1937,8 @@
             sad: !asleep, asleep: asleep || globalFrame % 130 < 6, // пока не спит - моргает
             ear: 'down',
             tail: dreaming ? [-2, Math.floor(globalFrame / 12) % 2 - 2] : [-3, 2],
-            // После удара лапы раскинуты, затем передние подгибаются под тело, а морда поворачивается к зрителю
-            tucked: !spread, facing: !spread, twitch: twitch,
+            // После удара лапы раскинуты, затем передние подгибаются под тело
+            tucked: !spread, twitch: twitch,
             legs: spread
               ? [[-6, 1], [12, 1], [-4, 1], [10, 1]]
               : [[-6 + twitch, 1], [3, 1], [-4 - twitch, 1], [2, 1]]
@@ -2035,9 +2066,19 @@
       const pose = getDogPose();
       drawFallShadow();
       drawCat();
-      if (pose) drawDog(pose);
+      if (pose && pose.mirror) {
+        // Собака развернулась: весь рисунок отражается вокруг её середины
+        ctx.save();
+        ctx.translate(2 * (Math.floor(dog.x) + 8), 0);
+        ctx.scale(-1, 1);
+        drawDog(pose);
+        ctx.restore();
+      } else if (pose) {
+        drawDog(pose);
+      }
       if (currentState === STATES.FLIGHT || currentState === STATES.FALL) drawFlyingDog();
 
+      drawScent();
       drawThought();
       if (currentState === STATES.HORROR && stateTimer > HORROR_MARK) drawExclamation(dog.x + 13, 43);
       drawDreams();
