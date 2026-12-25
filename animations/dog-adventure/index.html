@@ -248,9 +248,9 @@
     const FALL_END = 46;
     const SPLAT_END = 84;
     const CAT_CROUCH = 12;   // приседает, прежде чем лечь
-    const DOG_SLEEP = 158;   // пара секунд лежат рядом, потом закрывает глаза собака, чуть позже кошка
-    const CAT_SLEEP = 178;
-    const CAT_LIE_END = 192;
+    const DOG_SLEEP = 330;   // пять с половиной секунд лежат рядом, потом закрывает глаза собака, чуть позже кошка
+    const CAT_SLEEP = 354;
+    const CAT_LIE_END = 372;
     const DOG_DREAM = 56;    // сначала сон видит собака, потом кошка
     const CAT_DREAM = 116;
     const DREAM_END = 310;
@@ -286,9 +286,9 @@
     const DOG_LAND_X = 52;
     const DOG_EDGE_X = 77;   // лежит на самом краю, нос над водой
     const DOG_SINK_X = 47;    // начало доски, под ним уже газон, а не вода
-    const DOG_LIE_X = 27;    // место падения между домом и бассейном
+    const DOG_LIE_X = 23;    // место падения между домом и бассейном
     const CAT_START_X = -14;
-    const CAT_LIE_X = 15;     // голова у самых задних лап собаки
+    const CAT_LIE_X = 11;     // голова у самых задних лап собаки
 
     // Мир шире экрана: камера стоит у луга, потом догоняет собаку до бассейна
     const CAMERA_START = -80;
@@ -899,14 +899,16 @@
     }
 
     // --- ФОН ---
-    function drawPalmTree(px, py) {
+    function drawPalmTree(px, py, straight) {
+      // Ствол из трёх колен: у наклонной пальмы они смещены, у прямой стоят ровно
+      const lean = straight ? 0 : 1;
       drawRect(px, py + 12, 3, 14, PALETTE.PALM_TRUNK);
-      drawRect(px + 1, py + 4, 3, 9, PALETTE.PALM_TRUNK);
-      drawRect(px + 2, py, 3, 5, PALETTE.PALM_TRUNK);
+      drawRect(px + lean, py + 4, 3, 9, PALETTE.PALM_TRUNK);
+      drawRect(px + lean * 2, py, 3, 5, PALETTE.PALM_TRUNK);
       drawPixel(px, py + 14, PALETTE.PALM_DARK_TRUNK);
       drawPixel(px + 1, py + 10, PALETTE.PALM_DARK_TRUNK);
       drawPixel(px + 2, py + 6, PALETTE.PALM_DARK_TRUNK);
-      drawPixel(px + 3, py + 2, PALETTE.PALM_DARK_TRUNK);
+      drawPixel(px + 1 + lean * 2, py + 2, PALETTE.PALM_DARK_TRUNK);
 
       drawRect(px - 6, py - 4, 16, 2, PALETTE.PALM_LEAF);
       drawRect(px - 10, py - 2, 22, 2, PALETTE.PALM_LEAF);
@@ -959,7 +961,7 @@
       drawOlive(-14, 48);
       drawPalmTree(-42, 22);
       drawHouse();
-      drawPalmTree(38, 22);
+      drawPalmTree(38, 22, true);
       drawPalmTree(112, 21);
       drawPatioWall();
 
@@ -993,15 +995,15 @@
       drawRect(x + 3, baseY - 6, 2, 1, PALETTE.BUSH_LIGHT);
     }
 
-    // Олива: кривой ствол и серебристая крона
+    // Олива: кривой ствол и широкая серебристая крона
     function drawOlive(x, baseY) {
       drawRect(x, baseY - 9, 3, 9, PALETTE.PALM_TRUNK);
       drawRect(x - 1, baseY - 2, 5, 2, PALETTE.PALM_TRUNK);
       drawRect(x + 2, baseY - 11, 2, 4, PALETTE.PALM_DARK_TRUNK);
-      drawEllipse(x + 1, baseY - 15, 11, 6, PALETTE.OLIVE_DARK);
-      drawEllipse(x, baseY - 17, 9, 5, PALETTE.OLIVE);
-      drawEllipse(x - 2, baseY - 19, 5, 2, PALETTE.OLIVE_LIGHT);
-      for (const [dx, dy] of [[4, -18], [-6, -15], [1, -14], [7, -15]]) {
+      drawEllipse(x + 1, baseY - 16, 15, 7, PALETTE.OLIVE_DARK);
+      drawEllipse(x, baseY - 18, 13, 6, PALETTE.OLIVE);
+      drawEllipse(x - 3, baseY - 21, 7, 2, PALETTE.OLIVE_LIGHT);
+      for (const [dx, dy] of [[6, -20], [-10, -17], [-4, -16], [2, -14], [9, -16]]) {
         drawRect(x + dx, baseY + dy, 2, 1, PALETTE.OLIVE_LIGHT);
       }
     }
@@ -1167,7 +1169,21 @@
       }
     }
 
+    // Металлическая лесенка для людей у заднего конца доски: наклонная стойка и две ступеньки
+    function drawBoardSteps() {
+      const top = BOARD_Y + 2;
+      for (let y = top; y < top + 14; y++) {
+        drawRect(BOARD_X - Math.floor((y - top) / 4), y, 2, 1, PALETTE.METAL);
+      }
+      for (const [x, y] of [[BOARD_X - 4, top + 4], [BOARD_X - 5, top + 9]]) {
+        drawRect(x, y, 6, 1, PALETTE.METAL);
+        drawRect(x, y + 1, 6, 1, PALETTE.METAL_DARK);
+      }
+      drawRect(BOARD_X - 4, top + 13, 4, 2, PALETTE.METAL_DARK);
+    }
+
     function drawBoard() {
+      drawBoardSteps();
       // Опора стоит на бортике
       drawRect(50, 75, 9, 2, PALETTE.METAL_DARK);
       drawRect(51, BOARD_Y + 2, 2, 13, PALETTE.METAL);
@@ -1456,8 +1472,8 @@
     function drawDreams() {
       if (currentState < STATES.DREAM) return;
       const t = currentState === STATES.DREAM ? stateTimer : DREAM_END;
-      drawDream(t - DOG_DREAM, 47, 55, 52, 48, 68, 30, drawMallard);
-      drawDream(t - CAT_DREAM, 17, 53, 18, 47, 22, 30, drawMouse);
+      drawDream(t - DOG_DREAM, 44, 55, 52, 48, 68, 30, drawMallard);
+      drawDream(t - CAT_DREAM, 15, 53, 18, 47, 22, 30, drawMouse);
     }
 
     function drawDream(t, smallX, smallY, bigX, bigY, cx, cy, drawSubject) {
@@ -1469,12 +1485,13 @@
       if (grow === 1) drawSubject(cx, cy + 2);
     }
 
-    // Мышка семенит на месте: розовые ушко и хвост
+    // Мышка сидит спокойно и помахивает розовым хвостиком: у тела он почти неподвижен, кончик ходит широко
     function drawMouse(x, y) {
-      const step = Math.floor(globalFrame / 6) % 2;
-      drawRect(x - 13, y + 1 - step, 3, 1, PALETTE.CAT_NOSE);
-      drawRect(x - 11, y + step, 3, 1, PALETTE.CAT_NOSE);
-      drawRect(x - 8, y + 1, 3, 1, PALETTE.CAT_NOSE);
+      const wave = Math.sin(globalFrame * 0.09);
+      drawRect(x - 8, y + 1, 2, 1, PALETTE.CAT_NOSE);
+      drawRect(x - 10, y + 1 - Math.round(wave), 2, 1, PALETTE.CAT_NOSE);
+      drawRect(x - 12, y + 1 - Math.round(wave * 2), 2, 1, PALETTE.CAT_NOSE);
+      drawPixel(x - 13, y + 1 - Math.round(wave * 3), PALETTE.CAT_NOSE);
       drawEllipse(x - 1, y, 6, 3, PALETTE.MOUSE);
       drawRect(x + 3, y - 2, 5, 4, PALETTE.MOUSE);
       drawRect(x + 8, y - 1, 2, 2, PALETTE.MOUSE);
@@ -1482,8 +1499,8 @@
       drawRect(x + 1, y - 6, 4, 4, PALETTE.MOUSE_DARK);
       drawRect(x + 2, y - 5, 2, 2, PALETTE.CAT_NOSE);
       drawPixel(x + 6, y - 1, PALETTE.DOG_NOSE);
-      drawRect(x - 4 + step, y + 3, 2, 1, PALETTE.MOUSE_DARK);
-      drawRect(x + 3 - step, y + 3, 2, 1, PALETTE.MOUSE_DARK);
+      drawRect(x - 4, y + 3, 2, 1, PALETTE.MOUSE_DARK);
+      drawRect(x + 3, y + 3, 2, 1, PALETTE.MOUSE_DARK);
     }
 
     // --- КОШКА (образ из dog-cat) ---
