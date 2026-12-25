@@ -114,17 +114,15 @@
     let lastDogSoundTime = 0;
     // ===== ВЕСТЕРН-ЗВУКИ (всё синтезируется, внешних файлов нет) =====
     let noiseBuf = null;
-    let sfxTarget = null; // куда подключать звуки: шина фона или прямо в колонки
     let sfxBus = null; // все звуковые эффекты игры идут через этот регулятор
     function sfxOut() {
-      if (sfxTarget) return sfxTarget;
       if (!sfxBus || sfxBus.context !== audioCtx) {
         sfxBus = audioCtx.createGain();
         sfxBus.connect(audioCtx.destination);
       }
       return sfxBus;
     }
-    // Конец игры: глушим все эффекты (крики, удары, шаги…), остаётся только музыка
+    // Конец игры: глушим все эффекты (удары, шаги…), остаётся только музыка
     function muteSfx() {
       if (!audioCtx) return;
       const g = sfxOut().gain, now = audioCtx.currentTime;
@@ -138,7 +136,6 @@
       g.cancelScheduledValues(now);
       g.setValueAtTime(1, now);
     }
-    let ambienceTimer = null;
 
     function getNoise() {
       if (!noiseBuf) {
@@ -148,6 +145,9 @@
       }
       return noiseBuf;
     }
+
+    // Случайный множитель около 1: повторяющиеся звуки не должны быть одинаковыми
+    function vary(spread) { return 1 + (Math.random() * 2 - 1) * spread; }
 
     // Шумовой всплеск через фильтр
     function noiseBurst(start, dur, type, freq, q, vol, freqEnd) {
@@ -189,23 +189,6 @@
       osc.stop(start + dur + 0.02);
     }
 
-    // Выстрел револьвера/винчестера: хлопок + эхо по каньону
-    // В фоне — не больше двух выстрелов за эпизод
-    const MAX_SHOTS_PER_EPISODE = 2;
-    let episodeShots = 0;
-    function gunshot(start, vol = 1, rifle = false) {
-      if (sfxTarget && sfxTarget === ambBus) {
-        if (episodeShots >= MAX_SHOTS_PER_EPISODE) return;
-        episodeShots++;
-      }
-      noiseBurst(start, 0.05, "highpass", 1800, 0.7, 0.34 * vol);
-      noiseBurst(start, rifle ? 0.5 : 0.32, "lowpass", 2600, 0.8, 0.3 * vol, 180);
-      tone(start, 0.18, "sine", rifle ? 150 : 190, 38, 0.38 * vol);
-      // эхо
-      noiseBurst(start + 0.16, 0.5, "lowpass", 900, 0.6, 0.09 * vol, 150);
-      noiseBurst(start + 0.34, 0.6, "lowpass", 600, 0.6, 0.045 * vol, 120);
-    }
-
     // Стон
     function groan(start, dur, pitch, vol) {
       const osc = audioCtx.createOscillator();
@@ -231,12 +214,6 @@
       osc.stop(start + dur + 0.02); vib.stop(start + dur + 0.02);
     }
 
-
-    // Удар кулака / падение тела
-    function thud(start, vol = 1) {
-      tone(start, 0.14, "sine", 140, 45, 0.4 * vol);
-      noiseBurst(start, 0.08, "lowpass", 1200, 0.8, 0.22 * vol, 200);
-    }
 
     // Удар кулаком в челюсть: хлёсткий шлепок + глухой удар
     function punch(start, vol = 1) {
@@ -328,25 +305,6 @@
 
     const pickVowel = () => SHOUT_VOWELS[Math.floor(Math.random() * SHOUT_VOWELS.length)];
 
-    // Злой выкрик: 1–3 отрывистых слога и протяжный надрывный последний («Ах ты-ы-ы!»).
-    // base — обычная высота голоса; при крике она поднимается почти вдвое.
-    function angryPhrase(start, base, nSyl, vol = 0.1, ending = "fall") {
-      const P = Math.min(base, 120) * 1.1; // низкий мужской голос, даже в крике
-      const n = Math.max(1, Math.min(nSyl, 3));
-      const segs = [];
-      for (let i = 0; i < n; i++) {
-        const last = i === n - 1;
-        if (last) {
-          const dur = 0.3 + Math.random() * 0.25;
-          segs.push({ dur, p0: P * 1.2, p1: ending === "rise" ? P * 1.35 : P * 0.8, vowel: pickVowel(), amp: vol * 1.7, cons: Math.random() < 0.5 });
-        } else {
-          const p0 = P * (1 + Math.random() * 0.15);
-          segs.push({ dur: 0.08 + Math.random() * 0.05, p0, p1: p0 * 1.05, vowel: pickVowel(), amp: vol * 1.35, cons: Math.random() < 0.7 });
-        }
-      }
-      return voiceSeq(start, segs);
-    }
-
     // Крик «А-а-а-а!» / «Эй!»: тон взлетает и срывается
     function shout(start, dur, pitch, vol) {
       const v = pickVowel();
@@ -356,70 +314,6 @@
         { dur: dur * 0.7, p0: pitch * 1.3, p1: pitch * 0.85, vowel: v, amp: vol * 1.8 }
       ]);
     }
-
-    // Выдох-удар «Ха!» нападающего
-    function grunt(start, base = 130, vol = 0.09) {
-      voiceSeq(start, [{ dur: 0.13, p0: Math.min(base, 120) * 0.95, p1: Math.min(base, 120) * 0.75, vowel: SHOUT_VOWELS[0], amp: vol * 1.6, cons: true }]);
-    }
-
-    // Вскрик боли «Ой!» / «Ай!» того, кого ударили
-    function painYell(start, base = 150, vol = 0.09) {
-      voiceSeq(start, [{ dur: 0.22, p0: Math.min(base, 120) * 1.3, p1: Math.min(base, 120) * 0.9, vowel: Math.random() < 0.5 ? SHOUT_VOWELS[2] : SHOUT_VOWELS[0], amp: vol * 1.7 }]);
-    }
-
-    // Женский визг свидетельницы драки
-    function scream(start, dur = 0.7, vol = 0.06) {
-      const osc = audioCtx.createOscillator();
-      const vib = audioCtx.createOscillator();
-      const vibG = audioCtx.createGain();
-      const f = audioCtx.createBiquadFilter();
-      const g = audioCtx.createGain();
-      osc.type = "sawtooth";
-      const p = 750 + Math.random() * 200;
-      osc.frequency.setValueAtTime(p * 0.8, start);
-      osc.frequency.exponentialRampToValueAtTime(p * 1.15, start + 0.12);
-      osc.frequency.exponentialRampToValueAtTime(p * 0.85, start + dur);
-      vib.frequency.value = 7; vibG.gain.value = p * 0.03;
-      vib.connect(vibG); vibG.connect(osc.frequency);
-      f.type = "bandpass"; f.frequency.value = 2400; f.Q.value = 2;
-      g.gain.setValueAtTime(0.0001, start);
-      g.gain.linearRampToValueAtTime(vol, start + 0.06);
-      g.gain.setValueAtTime(vol, start + dur * 0.6);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-      osc.connect(f); f.connect(g); g.connect(audioCtx.destination);
-      osc.start(start); vib.start(start);
-      osc.stop(start + dur + 0.05); vib.stop(start + dur + 0.05);
-    }
-
-    // Перебранка: орут друг на друга, всё громче и выше, перебивают, в конце орут оба разом
-    function argue(start, vol = 1) {
-      const A = 82 + Math.random() * 10;   // бас
-      const B = 100 + Math.random() * 12;  // баритон
-      let t = start;
-      const turns = 2 + Math.floor(Math.random() * 2); // коротко: 2–3 реплики
-      for (let i = 0; i < turns; i++) {
-        const who = i % 2 === 0 ? A : B;
-        const anger = 1 + i * 0.05;
-        const end = angryPhrase(t, who * anger, 1 + Math.floor(Math.random() * 3), 0.085 * vol * anger, Math.random() < 0.5 ? "rise" : "fall");
-        t = end - 0.12 - Math.random() * 0.1; // перебивают
-      }
-      shout(t, 0.6, A * 2.4, 0.07 * vol);
-      shout(t + 0.08, 0.55, B * 2.4, 0.07 * vol);
-      return t + 0.7;
-    }
-
-    // Драка ковбоев: только удары кулаком и падение тела, без криков и ругани
-    function brawl(start, vol = 1) {
-      const t = start;
-      const n = 2 + Math.floor(Math.random() * 2);
-      for (let i = 0; i < n; i++) {
-        punch(t + i * (0.3 + Math.random() * 0.12), vol * (0.7 + Math.random() * 0.3));
-      }
-      const fallAt = t + n * 0.36 + 0.1;
-      bodyFall(fallAt, vol);
-      return fallAt + 1.1;
-    }
-
 
     // Треск дерева / ломающихся досок
     function woodCrack(start, vol = 1) {
@@ -454,14 +348,6 @@
       noiseBurst(start + 0.2, 0.04, "bandpass", 1800, 1.2, 0.08 * vol);
     }
 
-    // Ломающийся забор/стол в драке: серия трещин
-    function plankBreak(start, vol = 1) {
-      plankCreak(start, vol * 0.8);
-      woodCrack(start + 0.25, vol);
-      woodCrack(start + 0.38, vol * 0.7);
-      thud(start + 0.45, vol * 0.5);
-    }
-
     // Скрип шин / визг тормозов
     function tireScreech(start, dur = 0.5, vol = 1) {
       noiseBurst(start, dur, "bandpass", 2300, 7, 0.1 * vol, 1500);
@@ -470,272 +356,6 @@
     // Клаксон старого авто
     function carHorn(start, vol = 1) {
       [370, 466].forEach((fr) => tone(start, 0.28, "sawtooth", fr, fr * 0.99, 0.03 * vol, 900));
-    }
-
-    // Проезжающий мимо автомобиль (доплер)
-    function carPass(start, vol = 1) {
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      const f = audioCtx.createBiquadFilter();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(70, start);
-      osc.frequency.linearRampToValueAtTime(115, start + 0.7);
-      osc.frequency.exponentialRampToValueAtTime(58, start + 1.8);
-      f.type = "lowpass"; f.frequency.value = 420;
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.1 * vol, start + 0.7);
-      g.gain.exponentialRampToValueAtTime(0.001, start + 1.8);
-      osc.connect(f); f.connect(g); g.connect(sfxOut());
-      osc.start(start); osc.stop(start + 1.85);
-      noiseBurst(start, 1.6, "bandpass", 700, 0.8, 0.05 * vol, 300);
-      tireRoar(start, 1.4, 0.8 * vol);
-    }
-
-    // Шуршание и рёв шин по асфальту/гравию на скорости (нарастает и уходит)
-    function tireRoar(start, dur = 1.6, vol = 1) {
-      const src = audioCtx.createBufferSource();
-      src.buffer = getNoise(); src.loop = true;
-      const f = audioCtx.createBiquadFilter();
-      f.type = "bandpass"; f.Q.value = 1.1;
-      f.frequency.setValueAtTime(450, start);
-      f.frequency.linearRampToValueAtTime(1300, start + dur * 0.45);
-      f.frequency.exponentialRampToValueAtTime(420, start + dur);
-      const g = audioCtx.createGain();
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.09 * vol, start + dur * 0.45);
-      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
-      // низкий гул протектора
-      const lp = audioCtx.createBiquadFilter();
-      lp.type = "lowpass"; lp.frequency.value = 260;
-      const g2 = audioCtx.createGain();
-      g2.gain.setValueAtTime(0.001, start);
-      g2.gain.linearRampToValueAtTime(0.08 * vol, start + dur * 0.45);
-      g2.gain.exponentialRampToValueAtTime(0.001, start + dur);
-      src.connect(f); f.connect(g); g.connect(sfxOut());
-      src.connect(lp); lp.connect(g2); g2.connect(sfxOut());
-      src.start(start, Math.random()); src.stop(start + dur + 0.05);
-    }
-
-    // Автомобильная погоня (короткая): рёв мотора с одной передачей, шины, иногда занос
-    function carChase(start, vol = 1) {
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      const f = audioCtx.createBiquadFilter();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(60, start);
-      osc.frequency.linearRampToValueAtTime(140, start + 0.5);
-      osc.frequency.linearRampToValueAtTime(95, start + 0.56);   // передача
-      osc.frequency.linearRampToValueAtTime(150, start + 0.9);
-      osc.frequency.exponentialRampToValueAtTime(60, start + 1.3);
-      f.type = "lowpass"; f.frequency.value = 600;
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.06 * vol, start + 0.35);
-      g.gain.exponentialRampToValueAtTime(0.001, start + 1.3);
-      osc.connect(f); f.connect(g); g.connect(sfxOut());
-      osc.start(start); osc.stop(start + 1.35);
-      tireRoar(start, 1.3, 0.8 * vol);
-      if (Math.random() < 0.4) tireScreech(start + 0.7, 0.3, 0.7 * vol);
-    }
-
-    // Свист ветра / пустыни
-    function wind(start, dur = 2.5, vol = 1) {
-      const src = audioCtx.createBufferSource();
-      src.buffer = getNoise(); src.loop = true;
-      const f = audioCtx.createBiquadFilter();
-      f.type = "bandpass"; f.Q.value = 3;
-      f.frequency.setValueAtTime(400, start);
-      f.frequency.linearRampToValueAtTime(900, start + dur * 0.5);
-      f.frequency.linearRampToValueAtTime(350, start + dur);
-      const g = audioCtx.createGain();
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.035 * vol, start + dur * 0.5);
-      g.gain.linearRampToValueAtTime(0.001, start + dur);
-      src.connect(f); f.connect(g); g.connect(sfxOut());
-      src.start(start, Math.random()); src.stop(start + dur + 0.05);
-    }
-
-    // Низкая "губная гармошка/гитара" в духе вестерна
-    function twang(start, freq, dur = 0.6, vol = 1) {
-      tone(start, dur, "sawtooth", freq, freq * 0.995, 0.05 * vol, 1400);
-      tone(start, dur * 0.6, "triangle", freq * 2, freq * 2, 0.025 * vol);
-    }
-
-    // ===== Фон: эпизоды-волны =====
-    // Каждый эпизод ~24 с нарастает от тихого начала к кульминации (громкость и плотность событий растут),
-    // затем звук затихает, 7 с пауза, и начинается новый эпизод с новым сюжетом на экране телевизора.
-    const EPISODE_LEN = 24;
-    const EPISODE_PAUSE = 7;
-    let ambBus = null;
-    let ambBed = null;
-    let epStart = 0;
-    let epBusyUntil = 0;
-    let epClimaxDone = false;
-
-    // Каждое событие возвращает время своего окончания
-    const after = (t, d) => t + d;
-    const EPISODE_EVENTS = {
-      // 0 — автопогоня
-      0: {
-        calm: [
-          (t) => { carPass(t, 0.5); return after(t, 1.8); },
-          (t) => { wind(t, 3, 0.6); return after(t, 1.2); },
-          (t) => { shout(t, 0.4, 230, 0.035); return after(t, 0.6); }
-        ],
-        mid: [
-          (t) => { carChase(t, 0.6); return after(t, 1.3); },
-          (t) => { carPass(t, 0.7); carHorn(t + 0.5, 0.5); return after(t, 1.6); },
-          (t) => { gunshot(t, 0.45); shout(t + 0.2, 0.4, 260, 0.05); return after(t, 0.9); },
-          (t) => { tireScreech(t, 0.5, 0.7); return after(t, 0.8); }
-        ],
-        hot: [
-          (t) => { carChase(t, 0.9); gunshot(t + 0.5, 0.6); gunshot(t + 0.85, 0.55, true); return after(t, 1.4); },
-          (t) => { tireScreech(t, 0.6, 0.9); woodCrack(t + 0.55, 0.8); bodyFall(t + 0.65, 0.8); return after(t, 1.3); },
-          (t) => { gunshot(t, 0.6); gunshot(t + 0.3, 0.55); gunshot(t + 0.55, 0.6, true); scream(t + 0.4, 0.6, 0.05); return after(t, 1.1); }
-        ],
-        // авария в конце погони
-        climax: (t) => {
-          carChase(t, 1);
-          tireScreech(t + 0.9, 0.9, 1);
-          thud(t + 1.8, 1); thud(t + 1.88, 0.8);
-          woodCrack(t + 1.82, 1); woodCrack(t + 1.95, 0.8); woodCrack(t + 2.1, 0.6);
-          noiseBurst(t + 1.8, 1.2, "lowpass", 900, 0.7, 0.25, 120);
-          scream(t + 2.1, 0.8, 0.06);
-          groan(t + 2.9, 0.8, 130, 0.08);
-          return after(t, 3.8);
-        }
-      },
-      // 1 — драка в салуне: только два звука — удар кулаком и падение тела (без криков)
-      1: {
-        calm: [
-          (t) => { punch(t, 0.5); return after(t, 0.9); }
-        ],
-        mid: [
-          (t) => { punch(t, 0.8); punch(t + 0.35, 0.8); return after(t, 0.9); },
-          (t) => { punch(t, 0.8); bodyFall(t + 0.4, 0.7); return after(t, 1.2); }
-        ],
-        hot: [
-          (t) => brawl(t, 1),
-          (t) => { punch(t, 1); bodyFall(t + 0.3, 0.9); return after(t, 1.3); }
-        ],
-        climax: (t) => after(brawl(t, 1), 1.0)
-      },
-      // 2 — перестрелка в каньоне
-      2: {
-        calm: [
-          (t) => { wind(t, 3, 0.8); return after(t, 1.2); },
-          (t) => { gunshot(t, 0.3, true); return after(t, 1.0); },
-          (t) => { shout(t, 0.5, 220, 0.03); return after(t, 0.8); }
-        ],
-        mid: [
-          (t) => { gunshot(t, 0.5); gunshot(t + 0.45, 0.45, true); return after(t, 1.1); },
-          (t) => { shout(t, 0.5, 240, 0.06); gunshot(t + 0.6, 0.5); return after(t, 1.2); },
-          (t) => { gunshot(t, 0.5, true); bodyFall(t + 0.4, 0.6); return after(t, 1.2); }
-        ],
-        hot: [
-          (t) => { for (let i = 0; i < 4; i++) gunshot(t + i * 0.22 + Math.random() * 0.08, 0.5 + Math.random() * 0.2, i % 2 === 1); shout(t + 0.3, 0.4, 280, 0.05); return after(t, 1.2); },
-          (t) => { gunshot(t, 0.7); bodyFall(t + 0.3, 0.9); groan(t + 0.7, 0.7, 135, 0.08); return after(t, 1.5); },
-          (t) => { gunshot(t, 0.6); scream(t + 0.2, 0.6, 0.05); gunshot(t + 0.5, 0.6, true); return after(t, 1.1); }
-        ],
-        // финальная перестрелка
-        climax: (t) => {
-          for (let i = 0; i < 8; i++) gunshot(t + i * 0.18 + Math.random() * 0.06, 0.6 + Math.random() * 0.3, i % 3 === 0);
-          shout(t + 0.4, 0.5, 290, 0.06);
-          bodyFall(t + 1.7, 1);
-          groan(t + 2.1, 0.9, 125, 0.09);
-          return after(t, 3.2);
-        }
-      }
-    };
-
-    function runAmbientEvent(fn, at) {
-      sfxTarget = ambBus; // звуки фона идут через общую шину громкости эпизода
-      let end;
-      try { end = fn(at); } finally { sfxTarget = null; }
-      return typeof end === "number" ? end : at + 1.2;
-    }
-
-    function startEpisode(now) {
-      epStart = now;
-      epBusyUntil = now + 0.8;
-      epClimaxDone = false;
-      episodeShots = 0;
-      tvStoryIndex++; // новый сюжет на экране телевизора
-      // нарастание: тихо → громко, затем затухание в паузу
-      const g = ambBus.gain;
-      g.cancelScheduledValues(now);
-      g.setValueAtTime(0.0001, now);
-      g.linearRampToValueAtTime(0.3, now + 1.5);
-      g.linearRampToValueAtTime(1.0, now + EPISODE_LEN - 1);
-      g.setValueAtTime(1.0, now + EPISODE_LEN);
-      g.exponentialRampToValueAtTime(0.0001, now + EPISODE_LEN + 1.8);
-      // фоновый гул толпы/ветра тоже нарастает
-      const bg = ambBed.gain.gain;
-      bg.cancelScheduledValues(now);
-      bg.setValueAtTime(0.008, now);
-      bg.linearRampToValueAtTime(0.05, now + EPISODE_LEN - 1);
-    }
-
-    function ambienceTick() {
-      if (!soundEnabled || !audioCtx || !ambBus) return;
-      const now = audioCtx.currentTime;
-      const t = now - epStart;
-      if (t >= EPISODE_LEN + EPISODE_PAUSE) { startEpisode(now); return; }
-      if (t >= EPISODE_LEN - 0.5 || now < epBusyUntil) return; // пауза или событие ещё звучит
-      const x = t / EPISODE_LEN; // интенсивность 0..1
-      const pool = EPISODE_EVENTS[tvStoryIndex % 3];
-      if (x > 0.8) {
-        if (!epClimaxDone) {
-          epClimaxDone = true;
-          epBusyUntil = runAmbientEvent(pool.climax, now + 0.05);
-        }
-        return;
-      }
-      // чем ближе к кульминации, тем меньше промежутки между событиями
-      if (Math.random() > 0.3 + 0.7 * x) return;
-      const list = x < 0.3 ? pool.calm : (x < 0.58 ? pool.mid : pool.hot);
-      const fn = list[Math.floor(Math.random() * list.length)];
-      const end = runAmbientEvent(fn, now + 0.05);
-      epBusyUntil = end - (0.1 + 0.4 * x); // на пике события наплывают друг на друга
-    }
-
-    function startAmbience() {
-      if (ambienceTimer || !audioCtx) return;
-      ambBus = audioCtx.createGain();
-      ambBus.gain.value = 0.0001;
-      ambBus.connect(sfxOut());
-      // непрерывный фон: гул толпы и ветер, без тональных призвуков
-      const src = audioCtx.createBufferSource();
-      src.buffer = getNoise(); src.loop = true;
-      const f = audioCtx.createBiquadFilter();
-      f.type = "bandpass"; f.frequency.value = 420; f.Q.value = 0.6;
-      const lfo = audioCtx.createOscillator();
-      const lfoG = audioCtx.createGain();
-      lfo.frequency.value = 0.15; lfoG.gain.value = 180;
-      lfo.connect(lfoG); lfoG.connect(f.frequency);
-      const g = audioCtx.createGain(); g.gain.value = 0.008;
-      src.connect(f); f.connect(g); g.connect(ambBus);
-      src.start(); lfo.start();
-      ambBed = { src, lfo, gain: g };
-      startEpisode(audioCtx.currentTime);
-      ambienceTimer = setInterval(ambienceTick, 200);
-    }
-
-    function stopAmbience() {
-      clearInterval(ambienceTimer);
-      ambienceTimer = null;
-      if (ambBus && audioCtx) {
-        const now = audioCtx.currentTime;
-        try {
-          ambBus.gain.cancelScheduledValues(now);
-          ambBus.gain.setValueAtTime(Math.max(0.0001, ambBus.gain.value), now);
-          ambBus.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
-        } catch (e) {}
-      }
-      if (ambBed) {
-        try { ambBed.src.stop(audioCtx.currentTime + 0.2); ambBed.lfo.stop(audioCtx.currentTime + 0.2); } catch (e) {}
-      }
-      ambBus = null;
-      ambBed = null;
     }
 
     // ===== Бандитская музыка в духе спагетти-вестернов (своя мелодия), играет по кругу во время игры =====
@@ -762,12 +382,45 @@
       [6, 0, 1, 880.00], [6, 1, 1, 1046.50], [6, 2, 1, 987.77], [6, 3, 1, 880.00],
       [7, 0, 4, 830.61]
     ];
+    // Вторая часть: светлее и просторнее первой, чтобы тема не приедалась
+    const MUSIC_CHORDS_B = [
+      [87.31, [174.61, 220.00, 261.63]],  // F
+      [130.81, [261.63, 329.63, 392.00]], // C
+      [98.00, [196.00, 246.94, 293.66]],  // G
+      [110.00, [220.00, 261.63, 329.63]], // Am
+      [87.31, [174.61, 220.00, 261.63]],  // F
+      [146.83, [293.66, 349.23, 440.00]], // Dm
+      [82.41, [207.65, 246.94, 329.63]],  // E
+      [82.41, [207.65, 246.94, 329.63]]   // E
+    ];
+    const MUSIC_MELODY_B = [
+      [0, 0, 3, 1046.50], [0, 3, 1, 880.00],
+      [1, 0, 2, 783.99], [1, 2, 2, 659.25],
+      [2, 0, 1, 587.33], [2, 1, 1, 783.99], [2, 2, 2, 987.77],
+      [3, 0, 3, 880.00],
+      [4, 0, 1.5, 880.00], [4, 1.5, 0.5, 783.99], [4, 2, 2, 698.46],
+      [5, 0, 1, 587.33], [5, 1, 1, 698.46], [5, 2, 2, 880.00],
+      [6, 0, 2, 830.61], [6, 2, 1, 987.77], [6, 3, 1, 1174.66],
+      [7, 0, 3, 987.77]
+    ];
+    // Порядок частей: темы чередуются, инструменты меняются, между кругами 2 такта передышки для слуха
+    const MUSIC_FORM = [
+      { part: "A", whistle: true, bars: 8 },
+      { part: "B", whistle: false, bars: 8 },
+      { part: "rest", bars: 2 },
+      { part: "A", whistle: false, bars: 8 },
+      { part: "B", whistle: true, bars: 8 },
+      { part: "rest", bars: 2 }
+    ];
+    const MUSIC_FORM_BARS = MUSIC_FORM.reduce((n, p) => n + p.bars, 0);
     let musicBus = null;
+    let melodyBus = null;   // мелодия и гитара: приглушаются, когда бабушка смотрит
+    let musicTense = false;
     let musicTimer = null;
     let musicNextBar = 0;
     let musicBar = 0;
 
-    function mPluck(f, t, dur, v) {
+    function mPluck(f, t, dur, v, out = melodyBus) {
       [0].forEach((det) => {
         const o = audioCtx.createOscillator();
         const lp = audioCtx.createBiquadFilter();
@@ -781,7 +434,7 @@
         g.gain.setValueAtTime(0.0001, t);
         g.gain.linearRampToValueAtTime(v, t + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(lp); lp.connect(g); g.connect(musicBus);
+        o.connect(lp); lp.connect(g); g.connect(out);
         o.start(t); o.stop(t + dur + 0.05);
       });
     }
@@ -814,32 +467,54 @@
       g.gain.linearRampToValueAtTime(v, t + 0.05);
       g.gain.setValueAtTime(v, t + dur * 0.8);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
-      o.connect(g); g.connect(musicBus);
+      o.connect(g); g.connect(melodyBus);
       o.start(t); vib.start(t);
       o.stop(t + dur + 0.1); vib.stop(t + dur + 0.1);
     }
 
     function scheduleMusicBar(i, t) {
-      const [root, chord] = MUSIC_CHORDS[i % 8];
+      let bar = i % MUSIC_FORM_BARS, k = 0;
+      while (bar >= MUSIC_FORM[k].bars) bar -= MUSIC_FORM[k++].bars;
+      const { part, whistle } = MUSIC_FORM[k];
+      if (part === "rest") {
+        if (bar === 0) mBass(110, t, 0.08); // один бас, чтобы пауза не звучала как обрыв
+        return;
+      }
+      const partB = part === "B";
+      const [root, chord] = (partB ? MUSIC_CHORDS_B : MUSIC_CHORDS)[bar];
       // бас: «бум» на 1-й и 3-й доле
       mBass(root, t, 0.11);
       mBass(root * 1.5, t + 2 * MB, 0.09);
-      // гитара: «чак» на 2-й и 4-й доле + скачущая восьмая перед 4-й
-      [1, 2.5, 3].forEach((b) => {
-        chord.forEach((f, k) => mPluck(f, t + b * MB + k * 0.018, 0.45, b === 2.5 ? 0.018 : 0.026));
-      });
-      // мелодия: в нечётных кругах — свист, в чётных — гитара на октаву ниже
-      const whistleLoop = Math.floor(i / 8) % 2 === 0;
-      MUSIC_MELODY.forEach(([bar, beat, d, f]) => {
-        if (bar !== i % 8) return;
+      if (partB) {
+        // перебор вместо «бум-чака», чтобы вторая часть отличалась и ритмом
+        [0.5, 1, 1.5, 2.5, 3, 3.5].forEach((b, n) => mPluck(chord[n % 3], t + b * MB, 0.5, 0.03));
+      } else {
+        // гитара: «чак» на 2-й и 4-й доле + скачущая восьмая перед 4-й
+        [1, 2.5, 3].forEach((b) => {
+          chord.forEach((f, n) => mPluck(f, t + b * MB + n * 0.018, 0.45, b === 2.5 ? 0.018 : 0.026));
+        });
+      }
+      (partB ? MUSIC_MELODY_B : MUSIC_MELODY).forEach(([mBar, beat, d, f]) => {
+        if (mBar !== bar) return;
         const st = t + beat * MB;
-        if (whistleLoop) mWhistle(f, st, d * MB, 0.05);
+        if (whistle) mWhistle(f, st, d * MB, 0.05);
         else mPluck(f / 2, st, Math.max(0.5, d * MB), 0.05);
       });
     }
 
+    // Музыка подсказывает опасность: бабушка смотрит, а собака ещё не добежала до пирожков
+    function updateMusicTension() {
+      const tense = Boolean(grandma && dog && grandma.state === "look" && dog.x <= 845 && !returningToMat);
+      if (tense === musicTense) return;
+      musicTense = tense;
+      const now = audioCtx.currentTime;
+      // стихает сразу, возвращается плавно
+      melodyBus.gain.setTargetAtTime(tense ? 0.25 : 1, now, tense ? 0.08 : 0.5);
+    }
+
     function musicTick() {
       if (!audioCtx || !musicBus) return;
+      updateMusicTension();
       while (musicNextBar < audioCtx.currentTime + 0.6) {
         scheduleMusicBar(musicBar, musicNextBar);
         musicNextBar += 4 * MB;
@@ -853,6 +528,9 @@
       musicBus.gain.setValueAtTime(0.0001, audioCtx.currentTime);
       musicBus.gain.linearRampToValueAtTime(0.6, audioCtx.currentTime + 2);
       musicBus.connect(audioCtx.destination);
+      melodyBus = audioCtx.createGain();
+      melodyBus.connect(musicBus);
+      musicTense = false;
       musicBar = 0;
       musicNextBar = audioCtx.currentTime + 0.2;
       musicTick();
@@ -874,7 +552,7 @@
     }
 
     let tvAudioRunning = false;
-    let tvStoryIndex = 0; // номер сюжета на экране телевизора
+    const TV_STORY_FRAMES = 31 * 60; // сюжет на экране телевизора меняется примерно раз в полминуты
     let tvSpeakingNow = false;
 
     function initAudio() {
@@ -891,19 +569,17 @@
       }
     }
 
-    // Фон (раньше — телевизор): теперь погоня и перестрелка в стиле вестерна
+    // Звук во время игры — только музыка: сам телевизор показывает немое кино
     function startTvAudio() {
       if (!soundEnabled || !gameStarted || over || tvAudioRunning || !audioCtx) return;
       tvAudioRunning = true;
       tvSpeakingNow = true; // телевизор на экране «оживает»
-      startAmbience();
       startMusic();
     }
 
     function stopTvAudio() {
       tvAudioRunning = false;
       tvSpeakingNow = false;
-      stopAmbience();
       stopMusic();
     }
 
@@ -944,16 +620,17 @@
       // настоящий лай спаниеля «Гав!»
       for (let i = 0; i < count; i++) {
         const st = now + i * 0.18;
+        const pitch = vary(0.1);
         const o = audioCtx.createOscillator();
         const g = audioCtx.createGain();
         const bp = audioCtx.createBiquadFilter();
         o.type = "sawtooth";
-        o.frequency.setValueAtTime(380, st);
-        o.frequency.exponentialRampToValueAtTime(700, st + 0.045);
-        o.frequency.exponentialRampToValueAtTime(260, st + 0.13);
+        o.frequency.setValueAtTime(380 * pitch, st);
+        o.frequency.exponentialRampToValueAtTime(700 * pitch, st + 0.045);
+        o.frequency.exponentialRampToValueAtTime(260 * pitch, st + 0.13);
         bp.type = "bandpass"; bp.frequency.value = 900; bp.Q.value = 1.4;
         g.gain.setValueAtTime(0.001, st);
-        g.gain.linearRampToValueAtTime(0.16, st + 0.02);
+        g.gain.linearRampToValueAtTime(0.16 * vary(0.15), st + 0.02);
         g.gain.exponentialRampToValueAtTime(0.001, st + 0.14);
         o.connect(bp); bp.connect(g); g.connect(audioCtx.destination);
         o.start(st); o.stop(st + 0.15);
@@ -977,7 +654,7 @@
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
       // мягкие шаги по деревянному полу (шумовой глухой звук, без тона), изредка скрип половицы
-      noiseBurst(now, 0.06, "lowpass", fast ? 450 : 350, 0.7, fast ? 0.09 : 0.06, 120);
+      noiseBurst(now, 0.06 * vary(0.15), "lowpass", (fast ? 450 : 350) * vary(0.2), 0.7, (fast ? 0.09 : 0.06) * vary(0.25), 120);
       if (fast && Math.random() < 0.12) plankCreak(now, 0.4);
     }
 
@@ -985,8 +662,9 @@
     function playSnore() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      tone(now, 0.6, "sawtooth", 62, 48, 0.05, 220);
-      noiseBurst(now + 0.1, 0.4, "lowpass", 300, 0.7, 0.04, 120);
+      const pitch = vary(0.1), vol = vary(0.2), dur = vary(0.15);
+      tone(now, 0.6 * dur, "sawtooth", 62 * pitch, 48 * pitch, 0.05 * vol, 220);
+      noiseBurst(now + 0.1, 0.4 * dur, "lowpass", 300 * pitch, 0.7, 0.04 * vol, 120);
     }
 
     // Вязание → тихий шорох пряжи (без щелчков спиц)
@@ -1299,7 +977,7 @@
         { x: 300, y: 522 }, // у нижнего края ковра, слева: нужно спуститься вниз (↓)
         { x: 470, y: 524 }, // у нижнего края ковра, ближе к центру: снова вниз (↓)
         { x: 765, y: 472 }, // как на уровне 1
-        { x: 345, y: 430 }, // на полу у дальней стены: нужно подняться вверх (↑)
+        { x: 562, y: 430 }, // на полу у дальней стены, между креслом и пальмой: нужно подняться вверх (↑)
         { x: 745, y: 540 }, // как на уровне 1
         { x: 620, y: 492 }  // ещё одна на ковре, на пути робота-пылесоса
       ]
@@ -2230,7 +1908,7 @@
       const liveBlink = tvSpeakingNow && (Math.floor(animTime / 8) % 2 === 0);
       circle(tx + tw - 11, ty + 88, 2.5, liveBlink ? "#ff453a" : "#46c97b");
 
-      // Экран: вестерн-боевик. Сцены сменяются вместе со звуком фона:
+      // Экран: вестерн-боевик без звука. Сцены сменяются по времени:
       // 0 — автопогоня по шоссе, 1 — драка в салуне, 2 — погоня верхом с перестрелкой
       const sx = tx + 9, sy = ty + 10, sw = 94, sh = 86;
       ctx.save();
@@ -2240,7 +1918,7 @@
       ctx.fill();
       ctx.clip();
 
-      const story = tvStoryIndex % 3;
+      const story = (1 + Math.floor(animTime / TV_STORY_FRAMES)) % 3;
       const at = animTime;
       const groundY = sy + 56;
 
