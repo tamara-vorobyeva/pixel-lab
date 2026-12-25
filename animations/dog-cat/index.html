@@ -109,12 +109,13 @@
 
         const STATES = {
             SNIFF_WALK: 0,
-            BUSH_RUSTLE: 1,
-            BUSH_OPEN: 2,
-            CAT_SCARED: 3,
-            MOUSE_GIFT: 4,
-            CAT_LOVE: 5,
-            IRIS_OUT: 6
+            DOG_SKID: 1,
+            BUSH_RUSTLE: 2,
+            BUSH_OPEN: 3,
+            CAT_SCARED: 4,
+            MOUSE_GIFT: 5,
+            CAT_LOVE: 6,
+            IRIS_OUT: 7
         };
 
         let currentState = STATES.SNIFF_WALK;
@@ -133,25 +134,49 @@
         const bush = {
             worldX: 86,
             worldY: 48,
-            openProgress: 0
+            openProgress: 0,
+            squeeze: 0 // куст сжимается перед тем, как распахнуться
         };
+
+        const BUSH_SQUEEZE_TIME = 14;
+        const BUSH_OPEN_TIME = 34;
+
+        // Быстрый старт, небольшой перелёт за цель и мягкий возврат
+        function easeOutBack(t) {
+            const k = 1.4;
+            return 1 + (k + 1) * Math.pow(t - 1, 3) + k * Math.pow(t - 1, 2);
+        }
 
         // Кошка сидит внутри куста, лицом к собаке
         const CAT_HOME_X = 88;
         const cat = {
             worldX: CAT_HOME_X,
             jump: 0,
+            squash: 0, // больше 0 - сплющена, меньше 0 - вытянута
             blinkTimer: 0
         };
 
+        // Тайминг испуга: замерла -> присела -> подскочила -> приземлилась -> дрожит
+        const SCARE_FREEZE = 32;
+        const SCARE_CROUCH = 6;
+        const SCARE_JUMP = 16;
+        const SCARE_LAND = 6;
+        const SCARE_TREMBLE = 70;
+
         // Мышь: спрятана в пасти, пока собака её не выплюнет
         const MOUSE_LAND_X = 78;
-        const SPIT_START = 24;
+        const SPIT_WINDUP = 16;  // собака отводит голову и надувает щёки
+        const SPIT_START = 48;
         const SPIT_FLIGHT = 26;
+        const MOUSE_LAND_TIME = SPIT_START + SPIT_FLIGHT;
+        const LOOK_AT_DOG = MOUSE_LAND_TIME + 42;    // кошка: взгляд на мышь -> на собаку -> снова на мышь
+        const LOOK_AT_MOUSE = LOOK_AT_DOG + 34;
+        const GIFT_END = LOOK_AT_MOUSE + 40;
         const mouse = {
             visible: false,
             x: 0,
-            y: 0
+            y: 0,
+            shape: 'normal' // 'squash' при ударе о землю, 'stretch' в полёте
         };
 
         const MAX_PARTICLES = 30;
@@ -390,61 +415,64 @@
             }
         }
 
-        // mood: 'scared' - испуг, 'calm' - смотрит на собаку, 'happy' - жмурится от счастья
-        function drawCat(x, y, mood) {
+        // mood: 'scared' - испуг, 'dog' / 'mouse' - куда смотрит, 'happy' - жмурится от счастья
+        // squash опускает или поднимает голову, а тело становится шире или уже: объём сохраняется
+        function drawCat(x, y, mood, squash) {
             const px = Math.floor(x);
             const py = Math.floor(y);
+            const hy = py + squash;
+            const wide = squash > 1 ? 1 : (squash < 0 ? -1 : 0);
             const scared = mood === 'scared';
-
-            // Маленькая кошка: тело, грудка, лапы
-            drawRect(px + 1, py + 6, 7, 5, PALETTE.CAT_GINGER);
-            drawRect(px + 3, py + 7, 3, 4, PALETTE.CAT_WHITE);
-            drawPixel(px + 1, py + 7, PALETTE.CAT_DARK_GINGER);
-            drawRect(px + 2, py + 10, 2, 1, PALETTE.CAT_WHITE);
-            drawRect(px + 5, py + 10, 2, 1, PALETTE.CAT_WHITE);
 
             // Хвост: от испуга встаёт трубой
             if (scared) {
-                drawRect(px + 9, py + 1, 2, 8, PALETTE.CAT_GINGER);
-                drawPixel(px + 11, py + 2, PALETTE.CAT_DARK_GINGER);
-                drawPixel(px + 11, py + 5, PALETTE.CAT_DARK_GINGER);
+                drawRect(px + 9, hy + 1, 2, 8 - squash, PALETTE.CAT_GINGER);
+                drawPixel(px + 11, hy + 2, PALETTE.CAT_DARK_GINGER);
+                drawPixel(px + 11, hy + 5, PALETTE.CAT_DARK_GINGER);
             } else {
                 const tailSwing = (globalFrame % 20 < 10) ? 0 : 1;
                 drawRect(px + 8, py + 7, 2, 4, PALETTE.CAT_GINGER);
                 drawRect(px + 9, py + 6 - tailSwing, 1, 2, PALETTE.CAT_GINGER);
             }
 
+            // Маленькая кошка: тело, грудка, лапы
+            drawRect(px + 1 - wide, hy + 6, 7 + wide * 2, 5 - squash, PALETTE.CAT_GINGER);
+            drawRect(px + 3, hy + 6, 3, 5 - squash, PALETTE.CAT_WHITE);
+            drawRect(px + 2 - wide, py + 10, 2, 1, PALETTE.CAT_WHITE);
+            drawRect(px + 5 + wide, py + 10, 2, 1, PALETTE.CAT_WHITE);
+
             // Голова
-            drawRect(px, py + 1, 9, 5, PALETTE.CAT_GINGER);
+            drawRect(px, hy + 1, 9, 5, PALETTE.CAT_GINGER);
 
             if (scared) {
                 // Уши прижаты в стороны, шерсть дыбом, глаза круглые, рот открыт
-                drawRect(px - 1, py + 1, 2, 1, PALETTE.CAT_DARK_GINGER);
-                drawRect(px + 8, py + 1, 2, 1, PALETTE.CAT_DARK_GINGER);
-                drawPixel(px + 2, py, PALETTE.CAT_GINGER);
-                drawPixel(px + 4, py, PALETTE.CAT_GINGER);
-                drawPixel(px + 6, py, PALETTE.CAT_GINGER);
-                drawRect(px + 1, py + 2, 3, 3, PALETTE.CAT_WHITE);
-                drawRect(px + 5, py + 2, 3, 3, PALETTE.CAT_WHITE);
-                drawPixel(px + 1, py + 3, PALETTE.DOG_NOSE);
-                drawPixel(px + 5, py + 3, PALETTE.DOG_NOSE);
-                drawRect(px + 3, py + 5, 3, 2, PALETTE.DOG_NOSE);
+                drawRect(px - 1, hy + 1, 2, 1, PALETTE.CAT_DARK_GINGER);
+                drawRect(px + 8, hy + 1, 2, 1, PALETTE.CAT_DARK_GINGER);
+                drawPixel(px + 2, hy, PALETTE.CAT_GINGER);
+                drawPixel(px + 4, hy, PALETTE.CAT_GINGER);
+                drawPixel(px + 6, hy, PALETTE.CAT_GINGER);
+                drawRect(px + 1, hy + 2, 3, 3, PALETTE.CAT_WHITE);
+                drawRect(px + 5, hy + 2, 3, 3, PALETTE.CAT_WHITE);
+                drawPixel(px + 1, hy + 3, PALETTE.DOG_NOSE);
+                drawPixel(px + 5, hy + 3, PALETTE.DOG_NOSE);
+                drawRect(px + 3, hy + 5, 3, 2, PALETTE.DOG_NOSE);
                 return;
             }
 
-            drawRect(px, py, 2, 1, PALETTE.CAT_DARK_GINGER);
-            drawRect(px + 7, py, 2, 1, PALETTE.CAT_DARK_GINGER);
+            drawRect(px, hy, 2, 1, PALETTE.CAT_DARK_GINGER);
+            drawRect(px + 7, hy, 2, 1, PALETTE.CAT_DARK_GINGER);
             if (mood === 'happy') {
-                drawRect(px + 1, py + 4, 2, 1, PALETTE.CAT_DARK_GINGER);
-                drawRect(px + 6, py + 4, 2, 1, PALETTE.CAT_DARK_GINGER);
+                drawRect(px + 1, hy + 4, 2, 1, PALETTE.CAT_DARK_GINGER);
+                drawRect(px + 6, hy + 4, 2, 1, PALETTE.CAT_DARK_GINGER);
             } else {
-                // Зрачки слева: кошка смотрит на собаку и мышь
-                drawRect(px + 1, py + 3, 2, 2, PALETTE.CAT_EYE);
-                drawRect(px + 6, py + 3, 2, 2, PALETTE.CAT_EYE);
-                drawPixel(px + 1, py + 4, PALETTE.DOG_NOSE);
-                drawPixel(px + 6, py + 4, PALETTE.DOG_NOSE);
+                // Зрачки внизу - смотрит на мышь, вверху - на собаку
+                const pupilY = hy + (mood === 'mouse' ? 4 : 3);
+                drawRect(px + 1, hy + 3, 2, 2, PALETTE.CAT_EYE);
+                drawRect(px + 6, hy + 3, 2, 2, PALETTE.CAT_EYE);
+                drawPixel(px + 1, pupilY, PALETTE.DOG_NOSE);
+                drawPixel(px + 6, pupilY, PALETTE.DOG_NOSE);
             }
-            drawPixel(px + 4, py + 5, PALETTE.CAT_NOSE);
+            drawPixel(px + 4, hy + 5, PALETTE.CAT_NOSE);
         }
 
         // Восклицательный знак над испуганной кошкой
@@ -453,9 +481,27 @@
             drawRect(x, y + 6, 2, 2, PALETTE.SPARKLE_GOLD);
         }
 
-        function drawMouse(x, y) {
+        function drawMouse(x, y, shape) {
             const px = Math.floor(x);
             const py = Math.floor(y);
+
+            if (shape === 'squash') {
+                drawRect(px - 3, py + 3, 2, 1, PALETTE.MOUSE_PINK);
+                drawRect(px - 1, py + 2, 7, 2, PALETTE.MOUSE_GRAY);
+                drawRect(px + 3, py + 1, 3, 1, PALETTE.MOUSE_PINK);
+                drawPixel(px + 4, py + 2, PALETTE.DOG_NOSE);
+                drawPixel(px + 6, py + 3, PALETTE.MOUSE_PINK);
+                return;
+            }
+            if (shape === 'stretch') {
+                drawRect(px - 4, py + 2, 3, 1, PALETTE.MOUSE_PINK);
+                drawRect(px - 1, py + 1, 7, 2, PALETTE.MOUSE_GRAY);
+                drawPixel(px + 3, py, PALETTE.MOUSE_PINK);
+                drawPixel(px + 5, py + 1, PALETTE.DOG_NOSE);
+                drawPixel(px + 6, py + 2, PALETTE.MOUSE_PINK);
+                return;
+            }
+
             const tailWag = (globalFrame % 16 < 8) ? 0 : 1;
             drawRect(px - 2, py + 2 - tailWag, 2, 1, PALETTE.MOUSE_PINK);
             drawRect(px, py + 1, 5, 3, PALETTE.MOUSE_GRAY);
@@ -464,40 +510,58 @@
             drawPixel(px + 5, py + 3, PALETTE.MOUSE_PINK);
         }
 
-        // Собака стоит перед кустом. mouth: 'closed', 'mouse' - из пасти торчит хвостик, 'open' - выплёвывает
-        function drawDogStanding(x, bounce, mouth) {
+        // Собака стоит перед кустом. mouth: 'closed', 'mouse' - из пасти торчит хвостик,
+        // 'puff' - замах с надутыми щеками, 'open' - выплёвывает
+        function drawDogStanding(x, bounce, mouth, skidding) {
             const px = Math.floor(x);
             const by = getGroundY(px + 8) - 10 - Math.floor(bounce);
+            const sit = skidding ? 2 : 0;   // при торможении зад приседает,
+            const brace = skidding ? 3 : 0; // а передние лапы упираются вперёд
             const wag = (globalFrame % 8 < 4) ? 0 : 1;
-            drawRect(px - 3, by + 1 + wag, 3, 2, PALETTE.DOG_WHITE);
-            drawRect(px + 1, by + 8, 2, 3, PALETTE.DOG_SHADOW);
-            drawRect(px + 4, by + 8, 2, 3, PALETTE.DOG_WHITE);
-            drawRect(px + 7, by + 8, 2, 3, PALETTE.DOG_SHADOW);
-            drawRect(px + 9, by + 7, 2, 4, PALETTE.DOG_WHITE);
-            drawRect(px, by + 2, 11, 6, PALETTE.DOG_WHITE);
-            drawRect(px + 3, by + 2, 4, 3, PALETTE.DOG_BROWN);
+            drawRect(px - 3, by + 1 + wag + sit, 3, 2, PALETTE.DOG_WHITE);
+            drawRect(px + 1 + brace, by + 8, 2, 3, PALETTE.DOG_SHADOW);
+            drawRect(px + 4 + brace, by + 8, 2, 3, PALETTE.DOG_WHITE);
+            drawRect(px + 7 + brace, by + 8, 2, 3, PALETTE.DOG_SHADOW);
+            drawRect(px + 9, by + 7, 2 + brace, 2, PALETTE.DOG_WHITE);
+            drawRect(px + 9 + brace, by + 7, 2, 4, PALETTE.DOG_WHITE);
+            drawRect(px, by + 2 + sit, 6, 6, PALETTE.DOG_WHITE);
+            drawRect(px + 5, by + 2, 6, 6, PALETTE.DOG_WHITE);
+            drawRect(px + 3, by + 2 + sit, 3, 3, PALETTE.DOG_BROWN);
             drawRect(px + 9, by + 3, 2, 4, PALETTE.DOG_COLLAR);
 
-            // Выплёвывая мышь, собака наклоняет голову
-            const hy = by + (mouth === 'open' ? 2 : 0);
-            drawRect(px + 10, hy - 1, 6, 6, PALETTE.DOG_WHITE);
-            drawRect(px + 12, hy - 1, 4, 3, PALETTE.DOG_BROWN);
-            drawRect(px + 10, hy - 3, 2, 3, PALETTE.DOG_DARK_BROWN);
-            drawPixel(px + 13, hy + 1, PALETTE.DOG_NOSE);
-            if (mouth === 'open') {
-                drawRect(px + 15, hy + 1, 3, 2, PALETTE.DOG_WHITE);
-                drawRect(px + 14, hy + 3, 3, 2, PALETTE.DOG_COLLAR);
-                drawRect(px + 14, hy + 5, 3, 1, PALETTE.DOG_WHITE);
-            } else {
-                drawRect(px + 15, hy + 2, 3, 3, PALETTE.DOG_WHITE);
-                if (mouth === 'mouse') {
-                    drawRect(px + 16, hy + 5, 1, 2, PALETTE.MOUSE_PINK);
-                    drawPixel(px + 17, hy + 7, PALETTE.MOUSE_PINK);
-                } else {
-                    drawPixel(px + 16, hy + 5, PALETTE.ROSE_PINK);
-                }
+            // Замах: голова назад и вверх. Плевок: резко вперёд и вниз
+            let hx = px;
+            let hy = by;
+            if (mouth === 'puff') { hx -= 2; hy -= 2; }
+            if (mouth === 'open') { hx += 2; hy += 2; }
+            drawRect(hx + 10, hy - 1, 6, 6, PALETTE.DOG_WHITE);
+            drawRect(hx + 12, hy - 1, 4, 3, PALETTE.DOG_BROWN);
+            // При торможении уши по инерции улетают вперёд
+            drawRect(hx + (skidding ? 12 : 10), hy - 3, skidding ? 3 : 2, skidding ? 2 : 3, PALETTE.DOG_DARK_BROWN);
+
+            if (mouth === 'puff') {
+                drawRect(hx + 13, hy + 2, 6, 4, PALETTE.DOG_WHITE);
+                drawRect(hx + 14, hy + 4, 2, 1, PALETTE.ROSE_PINK);
+                drawRect(hx + 13, hy + 1, 2, 1, PALETTE.DOG_NOSE);
+                drawPixel(hx + 18, hy + 2, PALETTE.DOG_NOSE);
+                return;
             }
-            drawPixel(px + 17, hy + (mouth === 'open' ? 1 : 2), PALETTE.DOG_NOSE);
+            drawPixel(hx + 13, hy + 1, PALETTE.DOG_NOSE);
+            if (mouth === 'open') {
+                drawRect(hx + 15, hy + 1, 3, 2, PALETTE.DOG_WHITE);
+                drawRect(hx + 14, hy + 3, 3, 2, PALETTE.DOG_COLLAR);
+                drawRect(hx + 14, hy + 5, 3, 1, PALETTE.DOG_WHITE);
+                drawPixel(hx + 17, hy + 1, PALETTE.DOG_NOSE);
+                return;
+            }
+            drawRect(hx + 15, hy + 2, 3, 3, PALETTE.DOG_WHITE);
+            drawPixel(hx + 17, hy + 2, PALETTE.DOG_NOSE);
+            if (mouth === 'mouse') {
+                drawRect(hx + 16, hy + 5, 1, 2, PALETTE.MOUSE_PINK);
+                drawPixel(hx + 17, hy + 7, PALETTE.MOUSE_PINK);
+            } else {
+                drawPixel(hx + 16, hy + 5, PALETTE.ROSE_PINK);
+            }
         }
 
         // Задний слой куста: рисуется за кошкой, книзу доходит до земли
@@ -517,11 +581,11 @@
         }
 
         // Передний слой: куст открывается со стороны собаки, листва отъезжает вправо
-        function drawBushFront(x, y, openProgress) {
+        function drawBushFront(x, y, openProgress, squeeze) {
             const px = Math.floor(x);
             const py = Math.floor(y);
-            const lx = px + Math.floor(openProgress * 25);
-            const rx = px + Math.floor(openProgress * 6);
+            const lx = px + Math.floor(openProgress * 25) + squeeze;
+            const rx = px + Math.floor(openProgress * 6) - squeeze;
 
             // Ближняя к собаке створка с розами уходит за дальнюю
             drawRect(lx - 10, py - 2, 19, 24, PALETTE.BUSH_MED);
@@ -601,7 +665,23 @@
                         );
                     }
 
-                    if (dog.worldX >= DOG_STOP_X) {
+                    if (dog.worldX >= DOG_STOP_X - 7) {
+                        currentState = STATES.DOG_SKID;
+                        stateTimer = 0;
+                    }
+                    break;
+
+                case STATES.DOG_SKID:
+                    // Тормозит с заносом: скорость плавно гаснет, из-под лап летит пыль
+                    dog.worldX += (DOG_STOP_X - dog.worldX) * 0.08;
+                    if (stateTimer % 4 === 0 && stateTimer < 26) {
+                        spawnParticle(
+                            dog.worldX + 14, getGroundY(dog.worldX + 14) - 1,
+                            0.2 + Math.random() * 0.3, -0.2 - Math.random() * 0.2,
+                            16, PALETTE.DIRT_ACCENT, 'bubble'
+                        );
+                    }
+                    if (stateTimer > 42) {
                         dog.worldX = DOG_STOP_X;
                         currentState = STATES.BUSH_RUSTLE;
                         stateTimer = 0;
@@ -624,58 +704,90 @@
                     break;
 
                 case STATES.BUSH_OPEN:
-                    bush.openProgress = Math.min(1, bush.openProgress + 0.03);
-                    if (bush.openProgress === 1) {
-                        currentState = STATES.CAT_SCARED;
-                        stateTimer = 0;
+                    // Сначала куст сжимается, потом распахивается и мягко замирает
+                    if (stateTimer <= BUSH_SQUEEZE_TIME) {
+                        bush.squeeze = stateTimer < 5 ? 1 : 2;
+                    } else {
+                        const t = Math.min(1, (stateTimer - BUSH_SQUEEZE_TIME) / BUSH_OPEN_TIME);
+                        bush.squeeze = 0;
+                        bush.openProgress = Math.max(0, easeOutBack(t));
+                        if (t === 1) {
+                            bush.openProgress = 1;
+                            currentState = STATES.CAT_SCARED;
+                            stateTimer = 0;
+                        }
                     }
                     break;
 
-                case STATES.CAT_SCARED:
-                    // Кошка подскакивает, отпрянув от собаки, и дрожит
-                    if (stateTimer <= 16) {
-                        const t = stateTimer / 16;
-                        cat.jump = Math.sin(t * Math.PI) * 4;
-                        cat.worldX = CAT_HOME_X + 2 * t;
-                    } else {
+                case STATES.CAT_SCARED: {
+                    let t = stateTimer - SCARE_FREEZE;
+                    if (t <= 0) break; // пауза: кошка замерла и смотрит на собаку
+
+                    if (t <= SCARE_CROUCH) {
+                        cat.squash = 2;
+                    } else if ((t -= SCARE_CROUCH) <= SCARE_JUMP) {
+                        // Вытягивается на взлёте и на спуске, в верхней точке обычная
+                        const k = t / SCARE_JUMP;
+                        cat.jump = Math.sin(k * Math.PI) * 6;
+                        cat.worldX = CAT_HOME_X + 2 * k;
+                        cat.squash = Math.abs(k - 0.5) > 0.2 ? -2 : 0;
+                    } else if ((t -= SCARE_JUMP) <= SCARE_LAND) {
                         cat.jump = 0;
+                        cat.squash = 2;
+                    } else {
+                        cat.squash = 0;
                         cat.worldX = CAT_HOME_X + 2 - (globalFrame % 6 < 3 ? 0 : 1);
-                    }
-                    if (stateTimer > 90) {
-                        currentState = STATES.MOUSE_GIFT;
-                        stateTimer = 0;
+                        if (t > SCARE_LAND + SCARE_TREMBLE) {
+                            currentState = STATES.MOUSE_GIFT;
+                            stateTimer = 0;
+                        }
                     }
                     break;
+                }
 
                 case STATES.MOUSE_GIFT: {
                     // Собака выплёвывает мышь, та по дуге падает перед кошкой
                     const t = Math.min(1, Math.max(0, (stateTimer - SPIT_START) / SPIT_FLIGHT));
-                    const fromX = dog.worldX + 16;
+                    const fromX = dog.worldX + 18;
                     const fromY = getGroundY(dog.worldX + 8) - 6;
                     const toY = getGroundY(MOUSE_LAND_X + 2) - 3;
                     mouse.visible = stateTimer >= SPIT_START;
                     mouse.x = fromX + (MOUSE_LAND_X - fromX) * t;
-                    mouse.y = fromY + (toY - fromY) * t - Math.sin(t * Math.PI) * 7;
+                    mouse.y = fromY + (toY - fromY) * t - Math.sin(t * Math.PI) * 9;
+                    mouse.shape = 'stretch';
+
+                    // Удар о землю: сплющилась, подскочила, сплющилась ещё раз
+                    const landed = stateTimer - MOUSE_LAND_TIME;
+                    if (landed >= 0) {
+                        mouse.shape = landed < 5 || (landed >= 17 && landed < 20) ? 'squash' : 'normal';
+                        if (landed >= 5 && landed < 17) {
+                            mouse.y -= Math.sin((landed - 5) / 12 * Math.PI) * 3;
+                        }
+                    }
 
                     if (stateTimer === SPIT_START) {
                         for (let i = 0; i < 4; i++) {
                             spawnParticle(
-                                fromX + 2, fromY + 1,
+                                fromX + 1, fromY + 1,
                                 0.2 + Math.random() * 0.4, -0.3 + Math.random() * 0.5,
                                 14, PALETTE.SNIFF_BUBBLE
                             );
                         }
                     }
 
-                    // Кошка успокаивается и возвращается к мыши
-                    if (t < 1) {
+                    if (landed < 0) {
                         cat.worldX = CAT_HOME_X + 2 - (globalFrame % 6 < 3 ? 0 : 1);
                     } else {
-                        cat.worldX = Math.max(CAT_HOME_X, cat.worldX - 0.1);
+                        // Замерла; к мыши придвигается только после второго взгляда
+                        cat.squash = stateTimer < LOOK_AT_DOG || stateTimer >= LOOK_AT_MOUSE ? 1 : 0;
+                        if (stateTimer >= LOOK_AT_MOUSE) {
+                            cat.worldX = Math.max(CAT_HOME_X, cat.worldX - 0.1);
+                        }
                     }
 
-                    if (stateTimer > SPIT_START + SPIT_FLIGHT + 50) {
+                    if (stateTimer > GIFT_END) {
                         cat.worldX = CAT_HOME_X;
+                        cat.squash = 0;
                         currentState = STATES.CAT_LOVE;
                         stateTimer = 0;
                     }
@@ -686,6 +798,14 @@
                     cat.blinkTimer++;
                     // Собака подпрыгивает от радости
                     dog.bounce = Math.abs(Math.sin(stateTimer * 0.15)) * 3;
+
+                    // Перед каждым сердечком кошка приседает, отправляя его - тянется вверх
+                    cat.squash = 0;
+                    if (stateTimer < 230) {
+                        const beat = stateTimer % 18;
+                        if (beat >= 4 && beat < 9) cat.squash = 1;
+                        else if (beat >= 9 && beat < 14) cat.squash = -1;
+                    }
 
                     // Кошка посылает собаке сердечки
                     if (stateTimer % 18 === 9 && stateTimer < 230) {
@@ -731,34 +851,38 @@
 
             // 3. Кошка появляется, только когда куст раскрывается перед собакой
             const mouseLanded = currentState === STATES.MOUSE_GIFT
-                && stateTimer >= SPIT_START + SPIT_FLIGHT;
-            const catScared = currentState === STATES.CAT_SCARED
+                && stateTimer >= MOUSE_LAND_TIME;
+            const catScared = (currentState === STATES.CAT_SCARED && stateTimer > SCARE_FREEZE)
                 || (currentState === STATES.MOUSE_GIFT && !mouseLanded);
             if (bush.openProgress > 0) {
                 const catY = getGroundY(CAT_HOME_X + 4) - 10 - cat.jump;
-                let mood = 'calm';
+                let mood = 'dog';
                 if (catScared) mood = 'scared';
-                else if (currentState === STATES.IRIS_OUT || cat.blinkTimer % 70 > 30) mood = 'happy';
-                drawCat(cat.worldX, catY, mood);
+                else if (currentState === STATES.MOUSE_GIFT) {
+                    mood = stateTimer < LOOK_AT_DOG || stateTimer >= LOOK_AT_MOUSE ? 'mouse' : 'dog';
+                } else if (currentState === STATES.IRIS_OUT || cat.blinkTimer > 0) mood = 'happy';
+                drawCat(cat.worldX, catY, mood, cat.squash);
             }
 
             // 4. Листва куста поверх кошки
-            drawBushFront(bush.worldX + rustle, bush.worldY, bush.openProgress);
-            if (currentState === STATES.CAT_SCARED) {
+            drawBushFront(bush.worldX + rustle, bush.worldY, bush.openProgress, bush.squeeze);
+            if (currentState === STATES.CAT_SCARED && catScared) {
                 drawExclamation(CAT_HOME_X + 5, bush.worldY - 11);
             }
 
             // 4b. Мышь и собака снаружи, перед кустом
-            if (mouse.visible) drawMouse(mouse.x, mouse.y);
+            if (mouse.visible) drawMouse(mouse.x, mouse.y, mouse.shape);
             if (currentState === STATES.SNIFF_WALK) {
                 drawJackRussell(dog.worldX, dog.sniffCycle);
             } else {
                 let mouth = 'closed';
                 if (currentState < STATES.MOUSE_GIFT) mouth = 'mouse';
-                else if (currentState === STATES.MOUSE_GIFT && !mouseLanded) {
-                    mouth = stateTimer > SPIT_START - 10 ? 'open' : 'mouse';
+                else if (currentState === STATES.MOUSE_GIFT) {
+                    if (stateTimer < SPIT_WINDUP) mouth = 'mouse';
+                    else if (stateTimer < SPIT_START) mouth = 'puff';
+                    else if (stateTimer < SPIT_START + 18) mouth = 'open';
                 }
-                drawDogStanding(dog.worldX, dog.bounce, mouth);
+                drawDogStanding(dog.worldX, dog.bounce, mouth, currentState === STATES.DOG_SKID && stateTimer < 34);
             }
 
             // 5. Particles
