@@ -576,7 +576,7 @@
         case STATES.DREAM:
           // Сопение, пока не появится облачко со сном
           if (t % 32 === 6 && t < DOG_DREAM) {
-            spawnParticle(dog.x + 17, getGroundY(dog.x + 8) - 8, 0.12, -0.2, 46, PALETTE.CERAMIC, 'zed');
+            spawnParticle(dog.x + 18, getGroundY(dog.x + 8) - 13, 0.12, -0.2, 46, PALETTE.CERAMIC, 'zed');
           }
           if (t % 32 === 22 && t < CAT_DREAM) {
             spawnParticle(cat.x + 3, getGroundY(cat.x + 2) - 11, -0.08, -0.2, 46, PALETTE.CERAMIC, 'zed');
@@ -1666,6 +1666,12 @@
         drawRect(px + 7 + pose.twitch, frontY + 3, 3, 1, PALETTE.DOG_SHADOW);
       }
 
+      if (pose.facing) {
+        drawRect(px + 9, frontY, 1, 4, PALETTE.DOG_COLLAR);
+        drawDogFace(px + 10, surface(px + 14) - 6, pose);
+        return;
+      }
+
       // Голова не отходит от плеч дальше 3 пикселей
       const hx = px + 11;
       const hy = frontY + Math.max(-3, Math.min(3, pose.head));
@@ -1688,6 +1694,40 @@
         drawRect(hx + 3, hy + 5, 1, 2, PALETTE.DOG_WHITE);
         drawRect(hx + 3, hy + 6, 3, 1, PALETTE.DOG_WHITE);
       }
+    }
+
+    // Морда лежащей собаки повёрнута к зрителю, как у кошки: висячие уши,
+    // рыжие пятна вокруг глаз и белая полоса от лба к носу
+    function drawDogFace(fx, fy, pose) {
+      drawRect(fx + 1, fy, 7, 6, PALETTE.DOG_WHITE);
+      drawRect(fx + 2, fy + 6, 5, 1, PALETTE.DOG_WHITE);
+      drawRect(fx + 1, fy, 3, 4, PALETTE.DOG_BROWN);
+      drawRect(fx + 5, fy, 3, 4, PALETTE.DOG_BROWN);
+      drawRect(fx, fy, 1, 4, PALETTE.DOG_DARK_BROWN);
+      drawRect(fx + 8, fy, 1, 4, PALETTE.DOG_DARK_BROWN);
+      drawPixel(fx + 1, fy, PALETTE.DOG_DARK_BROWN);
+      drawPixel(fx + 7, fy, PALETTE.DOG_DARK_BROWN);
+
+      ctx.fillStyle = PALETTE.DOG_NOSE;
+      ctx.fillRect(fx + 3.5, fy + 3.5, 2, 1);
+      ctx.fillRect(fx + 4.25, fy + 4.5, 0.5, 0.5);
+      if (pose.asleep) {
+        ctx.fillRect(fx + 1.5, fy + 2.5, 2, 0.5);
+        ctx.fillRect(fx + 5.5, fy + 2.5, 2, 0.5);
+      } else {
+        ctx.fillRect(fx + 2, fy + 2, 1, 1);
+        ctx.fillRect(fx + 6, fy + 2, 1, 1);
+      }
+      if (!pose.sad) return;
+      // Опущенные уголки рта и брови домиком
+      ctx.fillRect(fx + 3.5, fy + 5, 2, 0.5);
+      ctx.fillRect(fx + 3, fy + 5.5, 0.5, 0.5);
+      ctx.fillRect(fx + 5.5, fy + 5.5, 0.5, 0.5);
+      ctx.fillStyle = PALETTE.DOG_WHITE;
+      ctx.fillRect(fx + 2, fy + 1, 1, 0.5);
+      ctx.fillRect(fx + 3, fy + 0.5, 1, 0.5);
+      ctx.fillRect(fx + 6, fy + 1, 1, 0.5);
+      ctx.fillRect(fx + 5, fy + 0.5, 1, 0.5);
     }
 
     // Глаз - чёрная точка, во сне - чёрточка
@@ -1866,8 +1906,8 @@
             sad: !asleep, asleep: asleep || globalFrame % 130 < 6, // пока не спит - моргает
             ear: 'down',
             tail: dreaming ? [-2, Math.floor(globalFrame / 12) % 2 - 2] : [-3, 2],
-            // После удара лапы раскинуты, затем передние подгибаются под тело
-            tucked: !spread, twitch: twitch,
+            // После удара лапы раскинуты, затем передние подгибаются под тело, а морда поворачивается к зрителю
+            tucked: !spread, facing: !spread, twitch: twitch,
             legs: spread
               ? [[-6, 1], [12, 1], [-4, 1], [10, 1]]
               : [[-6 + twitch, 1], [3, 1], [-4 - twitch, 1], [2, 1]]
