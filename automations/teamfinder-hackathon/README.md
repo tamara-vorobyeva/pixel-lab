@@ -44,16 +44,9 @@ This is a demo: do not enter real data in the forms. The forms and the Board are
 
 ## 🔄 How It Works
 
-```mermaid
-flowchart TD
-    A([Participants, captains]) -->|fill in the forms| B["3 Google Forms<br/><i>I am looking for a team,<br/>we are looking for a member, update status</i>"]
-    B --> C["Administrator sheet (private)"]
-    M([Organizer]) -.->|"can monitor responses (optional)"| C
-    C -->|script copies allowed fields right away, without moderation| D["Interactive Board<br/><i>Looking for a team / Looking for a member</i>"]
-    D -->|participants and captains get in touch| E([Team agreed])
-    E -.->|"captain and participants enter their new status in the 'update status' form, the Board refreshes automatically"| B
-    E -->|captain registers the team| F[Hackathon organizer's Telegram bot]
-```
+<p align="center">
+  <img src="docs/data-flow.svg" width="85%" alt="Data flow: participants fill in forms, responses go through the private Administrator sheet to the Board, the captain registers the team in the bot">
+</p>
 
 Responses reach the Board automatically, with no moderation needed. The organizer can monitor the forms but does not have to.
 
@@ -114,7 +107,7 @@ The full specification, code and administrator guide are not published in this r
 - `README.md`, `README.ru.md` - project description.
 - `case-study.md`, `case-study.ru.md` - case study.
 - `index.html` - app mockup.
-- `docs/screenshots/` - screenshots.
+- `docs/` - data flow diagram and screenshots.
 
 ---
 
