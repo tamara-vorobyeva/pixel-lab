@@ -240,7 +240,7 @@
             blinkTimer: 0
         };
 
-        // Тайминг испуга: замерла -> присела -> подскочила -> приземлилась -> застыла
+        // Тайминг испуга: вжалась в землю, как только куст открылся -> подскочила -> приземлилась -> застыла
         const SCARE_FREEZE = 32;
         const SCARE_CROUCH = 6;
         const SCARE_JUMP = 16;
@@ -255,7 +255,8 @@
         const SPIT_START = 48;
         const SPIT_FLIGHT = 26;
         const BALL_LAND_TIME = SPIT_START + SPIT_FLIGHT;
-        const LOOK_AT_DOG = BALL_LAND_TIME + 42;    // кошка: взгляд на мячик -> на собаку -> снова на мячик
+        const BALL_AT_PAWS = BALL_LAND_TIME + BALL_ROLL_TIME; // мячик докатился: кошка перестаёт бояться
+        const LOOK_AT_DOG = BALL_AT_PAWS + 32;    // кошка: взгляд на мячик -> на собаку -> снова на мячик
         const LOOK_AT_BALL = LOOK_AT_DOG + 34;
         const GIFT_END = LOOK_AT_BALL + 40;
 
@@ -1207,8 +1208,8 @@
                     break;
 
                 case STATES.CAT_SCARED: {
-                    const jump = SCARE_FREEZE + SCARE_CROUCH + 1; // до «!» - тишина
-                    if (t === SCARE_FREEZE + 1) tone('triangle', NOTE.G5, NOTE.G5, 0.1, 0.18);
+                    const jump = SCARE_FREEZE + SCARE_CROUCH + 1; // между «!» и прыжком - тишина
+                    if (t === 1) tone('triangle', NOTE.G5, NOTE.G5, 0.1, 0.18);
                     if (t === jump) {
                         tone('triangle', 640, 1150, 0.24, 0.2, 0, 20, 9); // кошка вскрикивает
                         soundBoing(NOTE.C4 / 2, 0.25);
@@ -1349,6 +1350,7 @@
                     } else {
                         const t = Math.min(1, (stateTimer - BUSH_SQUEEZE_TIME) / BUSH_OPEN_TIME);
                         bush.squeeze = 0;
+                        cat.squash = 2; // кошка уже в ужасе: вжалась в землю
                         bush.openProgress = Math.max(0, easeOutBack(t));
                         // Нос к носу с кошкой: собака отступает из куста
                         const back = Math.min(1, Math.max(0, (t - 0.25) / 0.6));
@@ -1364,7 +1366,7 @@
 
                 case STATES.CAT_SCARED: {
                     let t = stateTimer - SCARE_FREEZE;
-                    if (t <= 0) break; // пауза: кошка замерла и смотрит на собаку
+                    if (t <= 0) break; // пауза: кошка вжалась в землю и не шевелится
 
                     if (t <= SCARE_CROUCH) {
                         cat.squash = 2;
@@ -1423,7 +1425,7 @@
                         }
                     }
 
-                    if (landed < 0) {
+                    if (stateTimer < BALL_AT_PAWS) {
                         cat.worldX = CAT_HOME_X + 2;
                     } else {
                         // Замерла; к мячику придвигается только после второго взгляда
@@ -1500,10 +1502,8 @@
             drawBushTrails();
 
             // 3. Кошка появляется, только когда куст раскрывается перед собакой
-            const ballLanded = currentState === STATES.BALL_GIFT
-                && stateTimer >= BALL_LAND_TIME;
-            const catScared = (currentState === STATES.CAT_SCARED && stateTimer > SCARE_FREEZE)
-                || (currentState === STATES.BALL_GIFT && !ballLanded);
+            const catScared = currentState === STATES.BUSH_OPEN || currentState === STATES.CAT_SCARED
+                || (currentState === STATES.BALL_GIFT && stateTimer < BALL_AT_PAWS);
             if (bush.openProgress > 0) {
                 const catY = getGroundY(CAT_HOME_X + 4) - 10 - cat.jump;
                 let mood = 'dog';
@@ -1527,7 +1527,7 @@
 
             // 4. Листва куста поверх кошки
             drawBushFront(bush.worldX + rustle, bush.worldY, bush.openProgress, bush.squeeze);
-            if (currentState === STATES.CAT_SCARED && catScared) {
+            if (currentState === STATES.CAT_SCARED) {
                 drawExclamation(CAT_HOME_X + 5, bush.worldY - 11);
             }
 
