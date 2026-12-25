@@ -176,10 +176,8 @@
     const LOOK_HOLD = 48;    // сколько взгляд задерживается на каждой утке
     const LOOK_MOVE = 14;    // и за сколько переходит на следующую
     const CLOSEUP_END = LOOK_HOLD * 3 + LOOK_MOVE * 2 + 14;
-    const EYES_SQUINT = 10;  // зажмурилась, глаза выстрелили, покачались и вернулись
-    const EYES_BACK = 66;
-    const EYES_IN = 74;
-    const HORROR_END = 88;
+    const HORROR_END = 56;
+    const PUPILS_GROW = 8;   // миг до того, как зрачки расширятся от удивления
     const RETREAT_STEP = 46; // отступает, пока доска не раскачалась
     const RETREAT_SLIP = 80; // лапы перебирают, а доска тащит обратно
     const RETREAT_END = 122;
@@ -1158,46 +1156,11 @@
 
       if (pose.scared) {
         drawRect(hx + 2, hy - 1, 3, 3, PALETTE.DOG_WHITE);
-        drawPixel(hx + 3, hy + (pose.lookDown ? 1 : 0), PALETTE.DOG_NOSE);
+        if (pose.bigPupils) drawRect(hx + 3, hy, 2, 2, PALETTE.DOG_NOSE);
+        else drawPixel(hx + 3, hy + (pose.lookDown ? 1 : 0), PALETTE.DOG_NOSE);
         drawRect(hx + 4, hy + 5, 2, 1, PALETTE.DOG_COLLAR);
-        if (pose.eyes) drawSpringEyes(hx + 4, hy, pose.eyes);
-      } else if (pose.squint) {
-        drawRect(hx + 2, hy + 1, 3, 1, PALETTE.DOG_NOSE);
       } else {
         drawPixel(hx + 3, hy + 1, PALETTE.DOG_NOSE);
-      }
-    }
-
-    // Насколько глаза вылетели из орбит: 1 - пружина в покое, больше 1 - перелёт
-    function getEyesOut(t) {
-      const u = t - EYES_SQUINT;
-      if (u <= 0 || t >= EYES_IN) return 0;
-      const spring = 1 - Math.exp(-u / 9) * Math.cos(u * 0.5);
-      return spring * (1 - smooth((t - EYES_BACK) / (EYES_IN - EYES_BACK)));
-    }
-
-    // Мультяшный ужас: глаза выстреливают к уткам на пружинах и покачиваются
-    function drawSpringEyes(x, y, out) {
-      const sway = Math.round(Math.sin(stateTimer * 0.5) * (stateTimer < 40 ? 1 : 0));
-      const targets = [[10, -6 + sway], [13, 2 - sway]]; // дальний глаз выше, ближний ниже
-      for (const [tx, ty] of targets) {
-        const ex = x + Math.round(tx * out);
-        const ey = y + Math.round(ty * out);
-        // Витки пружины
-        const steps = Math.max(Math.abs(ex - x), Math.abs(ey - y), 1);
-        for (let i = 0; i <= steps; i++) {
-          const cx = x + Math.round((ex - x) * i / steps);
-          const cy = y + Math.round((ey - y) * i / steps);
-          if (i % 2) drawRect(cx, cy - 1, 1, 3, PALETTE.METAL_DARK);
-          else drawPixel(cx, cy + (i % 4 ? 1 : -1), PALETTE.METAL);
-        }
-        // Глазное яблоко с контуром, крошечный зрачок смотрит вниз, на уток
-        drawRect(ex - 2, ey - 4, 5, 9, PALETTE.DOG_NOSE);
-        drawRect(ex - 4, ey - 2, 9, 5, PALETTE.DOG_NOSE);
-        drawRect(ex - 3, ey - 3, 7, 7, PALETTE.DOG_NOSE);
-        drawRect(ex - 2, ey - 3, 5, 7, PALETTE.DOG_WHITE);
-        drawRect(ex - 3, ey - 2, 7, 5, PALETTE.DOG_WHITE);
-        drawRect(ex + 1, ey, 2, 2, PALETTE.DOG_NOSE);
       }
     }
 
@@ -1305,8 +1268,8 @@
 
         case STATES.HORROR:
           return {
-            surface: getBoardY, rear: 5, front: 5, head: -2, ear: t < EYES_SQUINT ? 'back' : 'up',
-            squint: t < EYES_SQUINT, scared: t >= EYES_SQUINT, eyes: getEyesOut(t),
+            surface: getBoardY, rear: 5, front: 5, head: -2, scared: true, ear: 'up',
+            bigPupils: t > PUPILS_GROW,
             tail: [-1, -4], legs: BELLY_LEGS
           };
 
@@ -1484,7 +1447,7 @@
       if (currentState === STATES.FLIGHT) drawFlyingDog();
 
       drawThought();
-      if (currentState === STATES.HORROR && stateTimer > 24) drawExclamation(dog.x + 9, 41);
+      if (currentState === STATES.HORROR && stateTimer > PUPILS_GROW) drawExclamation(dog.x + 13, 43);
       drawTwinkle();
       drawParticles();
       ctx.restore();
