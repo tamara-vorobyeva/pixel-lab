@@ -1460,7 +1460,217 @@
       circle(322, 32, 6, '#c49a67');
     }
 
-    // Большая картина с хвойным лесом на заднем плане (без солнца)
+    // Пейзаж для картины рисуется один раз на отдельном холсте: деревьев и цветов много, каждый кадр это тормозило бы игру
+    let forestCanvas = null;
+    function getForestCanvas(W, H) {
+      if (forestCanvas) return forestCanvas;
+      const SCALE = 3;
+      const cv = document.createElement("canvas");
+      cv.width = W * SCALE; cv.height = H * SCALE;
+      const g = cv.getContext("2d");
+      g.scale(SCALE, SCALE);
+      g.lineCap = "round";
+      let seed = 11;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // пейзаж одинаковый при каждом запуске
+      const blob = (x, y, rx, ry, color, rot = 0) => {
+        g.fillStyle = color;
+        g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill();
+      };
+      const trunk = (x, base, h, w, color) => {
+        g.fillStyle = color;
+        g.beginPath();
+        g.moveTo(x - w, base); g.lineTo(x - w * 0.35, base - h);
+        g.lineTo(x + w * 0.35, base - h); g.lineTo(x + w, base);
+        g.closePath(); g.fill();
+      };
+
+      // Ель: узкий острый конус, ярусы свисающих лап с зубчатым краем
+      const spruce = (x, base, h, w, p) => {
+        trunk(x, base, h * 0.3, w * 0.12, p.bark);
+        const tiers = 8;
+        for (let i = 0; i < tiers; i++) {
+          const t = i / tiers;                       // 0 — нижний ярус
+          const y = base - h * (0.08 + 0.84 * t);
+          const half = w * (1 - t) * (0.92 + rnd() * 0.16) + 0.8;
+          const top = y - h * 0.2;
+          g.fillStyle = i % 2 ? p.dark : p.mid;
+          g.beginPath();
+          g.moveTo(x, top);
+          g.quadraticCurveTo(x - half * 0.35, y - h * 0.05, x - half, y + h * 0.015);
+          for (let k = 1; k <= 6; k++) g.lineTo(x - half + (half * 2 * k) / 6 - half / 6, y + (k % 2 ? -h * 0.022 : h * 0.02));
+          g.lineTo(x + half, y + h * 0.015);
+          g.quadraticCurveTo(x + half * 0.35, y - h * 0.05, x, top);
+          g.fill();
+          g.strokeStyle = p.light; g.lineWidth = 0.5;
+          g.beginPath(); g.moveTo(x - half * 0.2, y - h * 0.06); g.quadraticCurveTo(x - half * 0.5, y - h * 0.025, x - half * 0.85, y); g.stroke();
+        }
+      };
+
+      // Пучок длинной хвои веером вверх
+      const tuft = (x, y, r, tilt, color) => {
+        g.strokeStyle = color; g.lineWidth = 0.5;
+        g.beginPath();
+        for (let q = -2; q <= 2; q++) {
+          const a = -Math.PI / 2 + q * 0.38 + tilt;
+          g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+        }
+        g.stroke();
+      };
+
+      // Кедр: толстый ствол, густая тёмная крона почти от земли, округлая вершина, пушистые кисти вверх
+      const cedar = (x, base, h, w, p) => {
+        trunk(x, base, h * 0.5, w * 0.16, p.bark);
+        const profile = (t) => w * Math.pow(Math.sin(Math.PI * (0.26 + 0.7 * t)), 0.75); // t: 0 — низ кроны, 1 — вершина
+        const yAt = (t) => base - h * (0.13 + 0.87 * t);
+        // сплошная тёмная основа с бугристым краем, чтобы крона не просвечивала
+        for (let t = 0; t <= 1.001; t += 0.07) {
+          const half = profile(t);
+          blob(x, yAt(t), half * 0.85, h * 0.06, p.dark);
+          blob(x - half * 0.8, yAt(t) + (rnd() - 0.3) * 2, 1.4 + w * 0.13, 1.2 + w * 0.09, p.dark);
+          blob(x + half * 0.8, yAt(t) + (rnd() - 0.3) * 2, 1.4 + w * 0.13, 1.2 + w * 0.09, p.dark);
+        }
+        // хвоя вразброс снизу вверх: слева светлее, справа в тени
+        const n = Math.round(h * w * 0.14);
+        for (let i = 0; i < n; i++) {
+          const t = i / n, u = rnd() * 2 - 1;
+          const lit = u + rnd() * 0.9 < 0.15;
+          tuft(x + u * profile(t) * 0.98, yAt(t) + Math.abs(u) * h * 0.03, 1.5 + w * 0.11, u * 0.5, lit ? p.light : p.mid);
+        }
+      };
+
+      // Сосна: высокий рыжий ствол, раскидистая плоская крона только в верхней трети
+      const pine = (x, base, h, w, p) => {
+        trunk(x, base, h * 0.95, w * 0.12, p.pineBark);
+        const layers = [[-0.6, 0.66, 0.5], [0.55, 0.71, 0.55], [-0.4, 0.77, 0.65], [0.35, 0.83, 0.65], [-0.15, 0.89, 0.62], [0.08, 0.95, 0.42]];
+        g.strokeStyle = p.pineBark; g.lineWidth = 0.7;
+        g.beginPath();
+        layers.slice(0, 4).forEach(([dx, dy]) => { g.moveTo(x, base - h * (dy - 0.06)); g.lineTo(x + dx * w, base - h * dy); });
+        g.stroke();
+        layers.forEach(([dx, dy, r]) => {
+          const cx = x + dx * w, cy = base - h * dy;
+          blob(cx, cy, r * w, h * 0.028, p.dark);
+          for (let i = 0; i < 11; i++) {
+            const u = rnd() * 2 - 1;
+            tuft(cx + u * r * w, cy + h * 0.012, 1.4 + w * 0.12, u * 0.7, rnd() < 0.45 - u * 0.3 ? p.light : p.mid);
+          }
+        });
+      };
+      const KINDS = { c: cedar, s: spruce, p: pine };
+
+      // небо с облаками занимает верхнюю треть картины
+      const sky = g.createLinearGradient(0, 0, 0, H * 0.6);
+      sky.addColorStop(0, "#8fc0dc"); sky.addColorStop(1, "#e9f0e6");
+      g.fillStyle = sky; g.fillRect(0, 0, W, H);
+      // облака: много полупрозрачных мазков вместо чётких овалов
+      [[40, 17, 17], [132, 12, 23], [88, 27, 12]].forEach(([x, y, r]) => {
+        for (let i = 0; i < 34; i++) {
+          const u = rnd() * 2 - 1;
+          blob(x + u * r, y - rnd() * r * 0.24 * (1 - u * u), 2 + rnd() * r * 0.2, 1.2 + rnd() * 1.6, "rgba(255, 255, 255, 0.22)");
+        }
+      });
+
+      // линия, где луг упирается в лес: чуть холмистая
+      const edge = (x) => 65 + Math.sin(x * 0.035 + 0.6) * 2.6 + Math.sin(x * 0.09) * 0.8;
+
+      // дальний лес в голубой дымке
+      const hazy = (step, lift, h, w, col) => {
+        const p = { dark: col, mid: col, light: col, bark: col, pineBark: col };
+        for (let x = -4, i = 0; x < W + 6; x += step, i++) {
+          KINDS["scscpcs"[i % 7]](x + (rnd() - 0.5) * step, edge(x) - lift + 4, h * (0.8 + rnd() * 0.4), w * (0.85 + rnd() * 0.3), p);
+        }
+        g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
+        for (let x = 0; x <= W; x += 4) g.lineTo(x, edge(x) - lift - h * 0.25);
+        g.lineTo(W, H); g.fill();
+      };
+      hazy(5, 7, 27, 4.5, "#a3bcbb");
+      hazy(5.5, 4, 26, 5, "#7f9f92");
+
+      // опушка: кедры, ели и сосны разного роста, оттенка и с неровными промежутками
+      const tones = [
+        { dark: "#28462f", mid: "#426b41", light: "#7c9c55", bark: "#5a4636", pineBark: "#a8704a" },
+        { dark: "#23423a", mid: "#386351", light: "#6b9570", bark: "#4f4034", pineBark: "#b07a52" },
+        { dark: "#324e2e", mid: "#517541", light: "#90a95c", bark: "#5f4a38", pineBark: "#a36a45" }
+      ];
+      const order = "cspcscpsccspcsc";
+      [[8.5, 0.5, 29, 6.2], [10.5, 2.5, 33, 7.5]].forEach(([step, drop, h, w], layer) => {
+        for (let x = -2 + layer * 4, i = layer * 4; x < W + 6; x += step * (0.7 + rnd() * 0.6), i++) {
+          const kind = order[i % order.length];
+          const k = (0.72 + rnd() * 0.42) * (kind === "p" ? 1.18 : 1);
+          KINDS[kind](x, edge(x) + drop, h * k, w * (0.85 + rnd() * 0.3), tones[Math.floor(rnd() * 3)]);
+        }
+      });
+      // кустарник прячет низ стволов, чтобы деревья росли из травы, а не стояли на ней
+      for (let i = 0; i < 150; i++) {
+        const x = rnd() * W;
+        blob(x, edge(x) + 2.5 + rnd() * 1.5, 1.5 + rnd() * 2.5, 1 + rnd() * 1.5, ["#3d6038", "#4f7540", "#5f8747"][i % 3]);
+      }
+
+      // луг: светлый вдали, сочный вблизи
+      const grass = g.createLinearGradient(0, 64, 0, H);
+      grass.addColorStop(0, "#a3b866"); grass.addColorStop(0.35, "#84a651"); grass.addColorStop(1, "#4c7a38");
+      g.fillStyle = grass;
+      g.beginPath(); g.moveTo(0, H);
+      for (let x = 0; x <= W; x += 3) g.lineTo(x, edge(x) + 3.5);
+      g.lineTo(W, H); g.fill();
+      // пятна света и тени на траве
+      for (let i = 0; i < 40; i++) {
+        const d = rnd(), y = 72 + d * 44;
+        blob(rnd() * W, y, 8 + d * 18, 1 + d * 2.5, i % 2 ? "rgba(214, 219, 120, 0.13)" : "rgba(40, 84, 40, 0.12)");
+      }
+
+      // трава и цветы рисуются от дальних к ближним: чем ближе, тем крупнее
+      const flower = (x, y, z, kind) => {
+        const r = 0.45 + z * 1.5;
+        const stem = z * 6;
+        if (z > 0.3) {
+          g.strokeStyle = "#4d7a35"; g.lineWidth = 0.3 + z * 0.3;
+          g.beginPath(); g.moveTo(x, y + stem); g.quadraticCurveTo(x + 0.6, y + stem * 0.5, x, y); g.stroke();
+        }
+        if (kind === "lupin") {              // люпин: свеча из мелких цветков
+          for (let k = 0; k < 7; k++) blob(x + (k % 2 ? 0.35 : -0.35) * r, y - k * r * 0.55, r * (0.62 - k * 0.06), r * 0.42, k % 2 ? "#8a63b8" : "#a583cf");
+        } else if (kind === "daisy") {       // ромашка
+          if (z < 0.3) { blob(x, y, r, r * 0.75, "#fbfaf0"); return; }
+          for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; blob(x + Math.cos(a) * r * 0.75, y + Math.sin(a) * r * 0.6, r * 0.45, r * 0.2, "#fdfcf5", a); }
+          blob(x, y, r * 0.36, r * 0.32, "#e9b62f");
+        } else if (kind === "poppy") {       // мак
+          blob(x, y, r * 1.1, r * 0.85, "#c93a2c");
+          if (z > 0.3) { blob(x - r * 0.3, y - r * 0.15, r * 0.6, r * 0.5, "#e4583f"); blob(x, y + r * 0.1, r * 0.25, r * 0.2, "#3a2224"); }
+        } else if (kind === "corn") {        // василёк
+          for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; blob(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.5, r * 0.4, r * 0.25, "#4c74c9", a); }
+          blob(x, y, r * 0.3, r * 0.25, "#2f4c96");
+        } else if (kind === "clover") {      // розовый клевер
+          blob(x, y, r * 0.75, r * 0.7, "#cf7fa6"); blob(x - r * 0.15, y - r * 0.25, r * 0.45, r * 0.35, "#e8abc6");
+        } else {                             // лютик
+          blob(x, y, r * 0.75, r * 0.6, "#f0c62f"); blob(x, y, r * 0.3, r * 0.22, "#d99a1c");
+        }
+      };
+      const kinds = ["daisy", "butter", "poppy", "corn", "clover", "lupin"];
+      // цветы растут куртинами: у каждой свой главный вид, поэтому пятна цвета не выглядят как конфетти
+      const drifts = [];
+      for (let i = 0; i < 26; i++) drifts.push([rnd() * W, Math.pow(rnd(), 1.2), kinds[i % 6]]);
+      const plants = [];
+      for (let i = 0; i < 620; i++) {
+        const [dx, dz, dk] = drifts[Math.floor(rnd() * drifts.length)];
+        const z = Math.max(0, Math.min(1, dz + (rnd() + rnd() - 1) * 0.16));
+        const spread = 10 + z * 16;
+        plants.push([dx + (rnd() + rnd() - 1) * spread, z, rnd() < 0.8 ? dk : kinds[Math.floor(rnd() * 6)]]);
+      }
+      for (let i = 0; i < 1500; i++) plants.push([rnd() * W, Math.pow(rnd(), 0.8), "grass"]);
+      plants.sort((a, b) => a[1] - b[1]);
+      const greens = ["#6f9643", "#5a8539", "#8cab54", "#47732f", "#a0b862"];
+      plants.forEach(([x, z, kind], i) => {
+        const y = edge(x) + 5 + z * 46;
+        if (kind === "grass") {
+          g.strokeStyle = greens[i % 5]; g.lineWidth = 0.25 + z * 0.45;
+          const len = 1 + z * 7;
+          g.beginPath(); g.moveTo(x, y + len * 0.4); g.quadraticCurveTo(x, y - len * 0.3, x + (rnd() - 0.5) * len * 0.7, y - len * 0.7); g.stroke();
+        } else if (z < 0.75 || rnd() < 0.5) flower(x, y - z * 2, z, kind);
+      });
+      forestCanvas = cv;
+      return cv;
+    }
+
+    // Большая картина: цветущий луг, а за ним лес из кедров, елей и сосен
     function drawForestPainting() {
       const px = 372, py = 56, pw = 200, ph = 136;
       rect(px, py, pw, ph, "#7d4f32");
@@ -1472,82 +1682,7 @@
       ctx.strokeRect(px + 6, py + 6, pw - 12, ph - 12);
 
       const ix = px + 10, iy = py + 10, iw = pw - 20, ih = ph - 20;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(ix, iy, iw, ih);
-      ctx.clip();
-
-      const skyGrad = ctx.createLinearGradient(0, iy, 0, iy + ih * 0.58);
-      skyGrad.addColorStop(0, "#b9ced6");
-      skyGrad.addColorStop(1, "#e5ece9");
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(ix, iy, iw, ih * 0.62);
-
-      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-      ctx.beginPath();
-      ctx.ellipse(ix + 46, iy + 22, 26, 7, 0, 0, Math.PI * 2);
-      ctx.ellipse(ix + 132, iy + 18, 32, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#6c877c";
-      ctx.beginPath();
-      ctx.moveTo(ix, iy + 70);
-      for (let tx = ix; tx <= ix + iw + 10; tx += 11) {
-        const peak = 46 + ((tx * 17) % 13);
-        ctx.lineTo(tx - 5, iy + 64);
-        ctx.lineTo(tx, iy + peak);
-        ctx.lineTo(tx + 5, iy + 64);
-      }
-      ctx.lineTo(ix + iw, iy + 78);
-      ctx.lineTo(ix, iy + 78);
-      ctx.closePath();
-      ctx.fill();
-
-      const drawPine = (cx, baseY, h, w, color) => {
-        ctx.fillStyle = color;
-        for (let layer = 0; layer < 3; layer++) {
-          const ly = baseY - h * (0.25 + layer * 0.25);
-          const lw = w * (1 - layer * 0.22);
-          ctx.beginPath();
-          ctx.moveTo(cx, ly - h * 0.34);
-          ctx.lineTo(cx - lw, ly + h * 0.12);
-          ctx.lineTo(cx + lw, ly + h * 0.12);
-          ctx.closePath();
-          ctx.fill();
-        }
-      };
-
-      const bgPines = [
-        [ix + 14, iy + 74, 34, 11, "#3f604e"],
-        [ix + 34, iy + 73, 38, 12, "#355444"],
-        [ix + 56, iy + 75, 30, 10, "#456854"],
-        [ix + 78, iy + 74, 36, 11, "#355444"],
-        [ix + 102, iy + 75, 32, 10, "#3f604e"],
-        [ix + 124, iy + 73, 39, 12, "#2f4d3e"],
-        [ix + 146, iy + 74, 34, 11, "#3f604e"],
-        [ix + 168, iy + 75, 37, 12, "#355444"]
-      ];
-      bgPines.forEach(p => drawPine(p[0], p[1], p[2], p[3], p[4]));
-
-      ctx.fillStyle = "rgba(229, 236, 233, 0.28)";
-      ctx.fillRect(ix, iy + 65, iw, 12);
-
-      const meadowGrad = ctx.createLinearGradient(0, iy + 72, 0, iy + ih);
-      meadowGrad.addColorStop(0, "#7b9b68");
-      meadowGrad.addColorStop(1, "#5c7d4d");
-      ctx.fillStyle = meadowGrad;
-      ctx.fillRect(ix, iy + 72, iw, ih - 72);
-
-      ctx.fillStyle = "#b8a684";
-      ctx.beginPath();
-      ctx.moveTo(ix + 76, iy + ih);
-      ctx.quadraticCurveTo(ix + 96, iy + 96, ix + 86, iy + 72);
-      ctx.lineTo(ix + 92, iy + 72);
-      ctx.quadraticCurveTo(ix + 108, iy + 96, ix + 104, iy + ih);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.restore();
+      ctx.drawImage(getForestCanvas(iw, ih), ix, iy, iw, ih);
     }
 
     // Группа из 5 семейных фотографий бабушки в рамках над телевизором
@@ -2716,7 +2851,7 @@
       drawSingleCurtainPanel({ x: 246, w: 72 });
       drawCurtainRod();
 
-      // Увеличенная картина с хвойным лесом на заднем плане (без солнца)
+      // Увеличенная картина с кедровым лесом на заднем плане
       drawForestPainting();
 
       // Группа из 5 семейных фотографий в рамках над телевизором
