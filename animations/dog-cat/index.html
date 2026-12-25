@@ -258,6 +258,10 @@
         const LOOK_AT_DOG = BALL_LAND_TIME + 42;    // кошка: взгляд на мячик -> на собаку -> снова на мячик
         const LOOK_AT_BALL = LOOK_AT_DOG + 34;
         const GIFT_END = LOOK_AT_BALL + 40;
+
+        // Финал: собака допрыгала, села и машет хвостом
+        const DOG_SIT = 126; // кадр внутри CAT_LOVE: 2 секунды после первого сердечка, лапы на земле
+        const LOVE_END = 280;
         const ball = {
             visible: false,
             x: 0,
@@ -859,6 +863,37 @@
             }
         }
 
+        // Собака сидит: зад на земле, грудь вверх, хвост метёт широко. lift - зад ещё опускается
+        function drawDogSitting(x, lift) {
+            const px = Math.floor(x);
+            const by = getGroundY(px + 8) - 10;
+
+            const [tx, ty] = [[-3, 8], [-4, 6], [-3, 4], [-4, 6]][Math.floor(globalFrame / 5) % 4];
+            drawRect(px - 1, by + 7 - lift, 3, 2, PALETTE.DOG_WHITE);
+            drawRect(px + tx + 1, by + ty - lift, 2, 2, PALETTE.DOG_WHITE);
+            drawPixel(px + tx, by + ty - lift, PALETTE.DOG_BROWN);
+
+            // Спина поднимается от зада к плечам
+            drawRect(px + 7, by + 7, 2, 4, PALETTE.DOG_SHADOW);
+            drawRect(px + 1, by + 6 - lift, 6, 5, PALETTE.DOG_WHITE);
+            drawRect(px + 3, by + 4 - lift, 5, 5 + lift, PALETTE.DOG_WHITE);
+            drawRect(px + 5, by + 2, 6, 6, PALETTE.DOG_WHITE);
+            drawRect(px + 3, by + 4 - lift, 3, 3, PALETTE.DOG_BROWN);
+            // Бедро, задняя стопа и прямая передняя лапа
+            drawRect(px + 5, by + 8, 1, 2, PALETTE.DOG_SHADOW);
+            drawRect(px + 2, by + 10, 5, 1, PALETTE.DOG_WHITE);
+            drawRect(px + 9, by + 7, 2, 4, PALETTE.DOG_WHITE);
+            drawRect(px + 9, by + 3, 2, 3, PALETTE.DOG_COLLAR);
+
+            drawRect(px + 10, by - 2, 6, 6, PALETTE.DOG_WHITE);
+            drawRect(px + 12, by - 2, 4, 3, PALETTE.DOG_BROWN);
+            drawRect(px + 10, by - 4, 2, 3, PALETTE.DOG_DARK_BROWN);
+            drawPixel(px + 13, by, PALETTE.DOG_NOSE);
+            drawRect(px + 15, by + 1, 3, 3, PALETTE.DOG_WHITE);
+            drawPixel(px + 17, by + 1, PALETTE.DOG_NOSE);
+            drawPixel(px + 16, by + 4, PALETTE.ROSE_PINK);
+        }
+
         // Округлый ком листвы: пиксельный эллипс, срезанный по линии земли
         function drawBlob(cx, cy, rx, ry, color) {
             for (let dx = -Math.floor(rx); dx <= rx; dx++) {
@@ -1410,7 +1445,7 @@
                 case STATES.CAT_LOVE:
                     cat.blinkTimer++;
                     // Собака подпрыгивает от радости
-                    dog.bounce = Math.abs(Math.sin(stateTimer * 0.15)) * 3;
+                    dog.bounce = stateTimer < DOG_SIT ? Math.abs(Math.sin(stateTimer * 0.15)) * 3 : 0;
 
                     // Перед каждым сердечком кошка приседает, отправляя его - тянется вверх
                     cat.squash = 0;
@@ -1429,7 +1464,7 @@
                         );
                     }
 
-                    if (stateTimer > 280) {
+                    if (stateTimer > LOVE_END) {
                         dog.bounce = 0;
                         currentState = STATES.IRIS_OUT;
                         stateTimer = 0;
@@ -1502,6 +1537,10 @@
             if (ball.visible) drawBall(ball.x, ball.y, ball.shape);
             if (currentState === STATES.SNIFF_WALK) {
                 drawJackRussell(dog.worldX, dog.sniffCycle);
+            } else if (currentState === STATES.IRIS_OUT) {
+                drawDogSitting(dog.worldX, 0);
+            } else if (currentState === STATES.CAT_LOVE && stateTimer >= DOG_SIT) {
+                drawDogSitting(dog.worldX, stateTimer - DOG_SIT < 6 ? 2 : 0);
             } else if (!dogInBush) {
                 let mouth = 'closed';
                 if (currentState < STATES.BALL_GIFT) mouth = 'ball';
