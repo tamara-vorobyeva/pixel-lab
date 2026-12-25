@@ -32,10 +32,59 @@
             box-shadow: 0 0 35px rgba(0, 0, 0, 0.9);
             border-radius: 4px;
         }
+
+        /* Кнопка звука: место в углу сцены задаёт resizeCanvas() */
+        .sound {
+            position: fixed;
+            width: 40px;
+            height: 40px;
+            padding: 8px;
+            border: 0;
+            border-radius: 4px;
+            background: rgba(18, 28, 34, 0.6);
+            color: #ffffff;
+            cursor: pointer;
+        }
+
+        .sound:hover {
+            background: rgba(18, 28, 34, 0.85);
+        }
+
+        .sound:focus-visible {
+            outline: 2px solid #ffffff;
+        }
+
+        .sound * {
+            background: none;
+        }
+
+        .sound svg {
+            display: block;
+            width: 24px;
+            height: 24px;
+            fill: currentColor;
+            shape-rendering: crispEdges;
+        }
+
+        .sound .waves,
+        .sound[aria-pressed="true"] .cross {
+            display: none;
+        }
+
+        .sound[aria-pressed="true"] .waves {
+            display: inline;
+        }
     </style>
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
+    <button class="sound" id="soundButton" type="button" aria-label="Sound" aria-pressed="false" title="Sound on/off">
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M0 4h2v4h-2z M2 3h1v6h-1z M3 2h1v8h-1z M4 1h1v10h-1z"/>
+            <path class="waves" d="M7 4h1v4h-1z M9 3h1v6h-1z M8 1h1v1h-1z M9 2h1v1h-1z M8 10h1v1h-1z M9 9h1v1h-1z"/>
+            <path class="cross" d="M7 4h1v1h-1z M8 5h1v1h-1z M9 6h1v1h-1z M10 7h1v1h-1z M10 4h1v1h-1z M9 5h1v1h-1z M8 6h1v1h-1z M7 7h1v1h-1z"/>
+        </svg>
+    </button>
 
     <script>
         const LOGICAL_W = 128;
@@ -133,6 +182,7 @@
         let globalFrame = 0;
 
         const DOG_START_X = -20;
+        const RUN_SPEED = 0.5;
         const DOG_STOP_X = 54; // нос оказывается прямо перед кустом
 
         const dog = {
@@ -822,14 +872,232 @@
             }
         }
 
+        // --- ЗВУК ---
+        // Как в ранних мультфильмах Диснея: каждый звук привязан к движению, а шумы играют мелодию
+        // в одном ладу (до мажор). Всё синтезируется на лету. По умолчанию тихо: браузер разрешает звук только после клика
+        const VOLUME = 0.9;
+        const soundButton = document.getElementById('soundButton');
+        let soundOn = false;
+        let audio = null;
+        let master = null;
+        let noiseBuffer = null;
+
+        function connectAudio(context) {
+            audio = context;
+            master = audio.createGain();
+            master.gain.value = VOLUME;
+            const limiter = audio.createDynamicsCompressor(); // звуки накладываются без хрипа
+            const warmth = audio.createBiquadFilter(); // срезает звенящие верхние частоты
+            warmth.type = 'lowpass';
+            warmth.frequency.value = 2600;
+            master.connect(warmth);
+            warmth.connect(limiter);
+            limiter.connect(audio.destination);
+
+            noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        }
+
+        soundButton.addEventListener('click', event => {
+            event.stopPropagation();
+            if (!audio) connectAudio(new AudioContext());
+            soundOn = !soundOn;
+            if (soundOn) audio.resume();
+            master.gain.setTargetAtTime(soundOn ? VOLUME : 0, audio.currentTime, 0.02);
+            soundButton.setAttribute('aria-pressed', String(soundOn));
+        });
+
+        // Огибающая: громкость растёт 30 мс, более резкое начало слышно как хлопок.
+        // Нота затухает ровно, как у флейты: быстрый спад звучит как удар по металлу
+        function envelope(start, time, volume, attack) {
+            const gain = audio.createGain();
+            gain.gain.setValueAtTime(0, start);
+            gain.gain.linearRampToValueAtTime(volume, start + Math.min(attack, time / 2));
+            gain.gain.linearRampToValueAtTime(0, start + time);
+            gain.connect(master);
+            return gain;
+        }
+
+        // Нота, скользящая от одной частоты к другой. wobble - дрожание высоты в герцах;
+        // wobbleRate держим ниже 10: частая дрожь превращается в металлический звон
+        function tone(type, from, to, time, volume, delay = 0, wobble = 0, wobbleRate = 8, attack = 0.03) {
+            const start = audio.currentTime + delay;
+            const osc = audio.createOscillator();
+            osc.type = type;
+            osc.frequency.setValueAtTime(from, start);
+            osc.frequency.exponentialRampToValueAtTime(to, start + time);
+            if (wobble) {
+                const lfo = audio.createOscillator();
+                const depth = audio.createGain();
+                lfo.frequency.value = wobbleRate;
+                depth.gain.value = wobble;
+                lfo.connect(depth);
+                depth.connect(osc.frequency);
+                lfo.start(start);
+                lfo.stop(start + time);
+            }
+            osc.connect(envelope(start, time, volume, attack));
+            osc.start(start);
+            osc.stop(start + time);
+        }
+
+        // Дыхание: шум плавно нарастает и стихает, а дрожь частотой flutter его дробит -
+        // получается мурлыканье, а при редкой дрожи - шорох листвы
+        function breath(from, to, time, volume, flutter) {
+            const start = audio.currentTime;
+            const source = audio.createBufferSource();
+            const filter = audio.createBiquadFilter();
+            const rattle = audio.createGain();
+            const swell = audio.createGain();
+            const lfo = audio.createOscillator();
+            const depth = audio.createGain();
+            source.buffer = noiseBuffer;
+            source.loop = true;
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(from, start);
+            filter.frequency.linearRampToValueAtTime(to, start + time);
+            rattle.gain.value = 0.5;
+            depth.gain.value = 0.5;
+            lfo.frequency.value = flutter;
+            swell.gain.setValueAtTime(0, start);
+            swell.gain.linearRampToValueAtTime(volume, start + time * 0.45);
+            swell.gain.linearRampToValueAtTime(0, start + time);
+            lfo.connect(depth);
+            depth.connect(rattle.gain);
+            source.connect(filter);
+            filter.connect(rattle);
+            rattle.connect(swell);
+            swell.connect(master);
+            for (const node of [source, lfo]) {
+                node.start(start);
+                node.stop(start + time);
+            }
+        }
+
+        const NOTE = {
+            C4: 262, D4: 294, E4: 330, F4: 349, G4: 392, A4: 440, B4: 494,
+            C5: 523, D5: 587, E5: 659, F5: 698, G5: 784, A5: 880, C6: 1047
+        };
+        const RUN_TUNE = [NOTE.C4, NOTE.G4, NOTE.E4, NOTE.G4];
+        const PUSH_TUNE = [NOTE.C4, NOTE.D4, NOTE.E4, NOTE.F4, NOTE.G4, NOTE.A4, NOTE.B4].map(pitch => pitch / 2);
+        // По ноте на сердечко
+        const LOVE_TUNE = [
+            NOTE.C5, NOTE.E5, NOTE.G5, NOTE.E5, NOTE.A5, NOTE.G5, NOTE.E5, NOTE.C5,
+            NOTE.D5, NOTE.F5, NOTE.E5, NOTE.D5, NOTE.C5
+        ];
+
+        const note = (pitch, volume, delay = 0, time = 0.2) => tone('sine', pitch, pitch, time, volume, delay);
+        const arpeggio = (notes, step, volume, time) => notes.forEach((n, i) => note(n, volume, i * step, time));
+        const soundBoing = (pitch, volume) => tone('sine', pitch, pitch * 2.2, 0.34, volume, 0, pitch * 0.12);
+        const soundBounce = (pitch, volume) => tone('sine', pitch * 1.4, pitch, 0.13, volume);
+        // Листва шуршит волной, без резкого начала: иначе шорох слышен как удар
+        const soundRustle = (volume, time) => breath(500, 1100, time, volume, 9);
+
+        // Собака кряхтит: низкий голос нарастает и стихает, без удара в начале
+        const soundGrunt = (from, to, time, volume) => tone('sine', from, to, time, volume, 0, 0, 8, time * 0.45);
+
+        // Номер касания земли: два на скачок, толчок и приземление
+        const getRunBeat = x => Math.floor(x / (RUN_STRIDE / 2));
+
+        // Все звуки привязаны к тем же кадрам, что и движение
+        function playSounds(t) {
+            switch (currentState) {
+                case STATES.SNIFF_WALK: {
+                    const beat = getRunBeat(dog.worldX + RUN_SPEED);
+                    if (beat !== getRunBeat(dog.worldX)) {
+                        note(RUN_TUNE[(beat - getRunBeat(DOG_START_X) - 1) % 4], 0.14, 0, 0.16);
+                    }
+                    // Принюхивается: короткий вдох, когда нос у самой земли
+                    const sniff = frame => Math.sin(frame * 0.25) > 0.7;
+                    if (sniff(globalFrame) && !sniff(globalFrame - 1)) tone('sine', 250, 340, 0.13, 0.07);
+                    break;
+                }
+
+                // DOG_SKID без звука: торможение понятно и так
+
+                case STATES.DOG_BURROW: {
+                    if (t === 1) tone('sine', NOTE.G4, NOTE.C4, BURROW_WINDUP / 60, 0.12); // замах
+                    if (t === BURROW_WINDUP + 1) {
+                        soundGrunt(NOTE.C4 / 2, NOTE.G4 / 2, 0.35, 0.2);
+                        soundRustle(0.5, 0.5);
+                    }
+                    if (t === BURROW_STUCK_FROM) soundGrunt(NOTE.A4 / 2, NOTE.D4 / 2, 0.45, 0.22); // «уф»: застряла, дальше тишина
+                    if (t === BURROW_LAST_PUSH) {
+                        soundGrunt(NOTE.C4 / 2, NOTE.C4, 0.4, 0.22);
+                        soundRustle(0.5, 0.4);
+                    }
+                    // Каждый рывок вперёд - следующая ступень гаммы
+                    const stuck = t >= BURROW_STUCK_FROM && t < BURROW_STUCK_TO;
+                    if (t > BURROW_DIVE && t < BURROW_LAST_PUSH - 1 && !stuck
+                        && Math.sin(t * 0.28) > 0 && Math.sin((t - 1) * 0.28) <= 0) {
+                        const pitch = PUSH_TUNE[Math.floor(t * 0.28 / (Math.PI * 2))];
+                        soundGrunt(pitch * 0.85, pitch, 0.32, 0.18);
+                        soundRustle(0.45, 0.36);
+                    }
+                    break;
+                }
+
+                case STATES.BUSH_OPEN:
+                    if (t === 1) tone('sine', NOTE.E4, 200, BUSH_SQUEEZE_TIME / 60, 0.14);
+                    if (t === BUSH_SQUEEZE_TIME + 1) {
+                        soundRustle(0.5, 0.6);
+                        arpeggio([NOTE.C4, NOTE.E4, NOTE.G4, NOTE.C5], 0.07, 0.18, 0.25);
+                    }
+                    break;
+
+                case STATES.CAT_SCARED: {
+                    const jump = SCARE_FREEZE + SCARE_CROUCH + 1; // до «!» - тишина
+                    if (t === SCARE_FREEZE + 1) tone('triangle', NOTE.G5, NOTE.G5, 0.1, 0.18);
+                    if (t === jump) {
+                        tone('triangle', 640, 1150, 0.24, 0.2, 0, 20, 9); // кошка вскрикивает
+                        soundBoing(NOTE.C4 / 2, 0.25);
+                    }
+                    if (t === jump + SCARE_JUMP) tone('sine', 180, 70, 0.18, 0.35);
+                    break;
+                }
+
+                case STATES.BALL_GIFT: {
+                    const landed = t - BALL_LAND_TIME;
+                    if (t === SPIT_WINDUP) tone('sine', 180, 360, (SPIT_START - SPIT_WINDUP - 4) / 60, 0.12); // надувает щёки
+                    if (t === SPIT_START) {
+                        tone('sine', 300, 900, 0.09, 0.28);
+                        tone('sine', 1000, 520, SPIT_FLIGHT / 60, 0.07, 0.05);
+                    }
+                    // Удар и два отскока, каждый тише
+                    if (landed === 0) soundBounce(NOTE.G4, 0.3);
+                    if (landed === 17) soundBounce(NOTE.E4, 0.2);
+                    if (landed === 29) soundBounce(NOTE.C4, 0.12);
+                    if (t === LOOK_AT_DOG) tone('triangle', 520, 740, 0.22, 0.13); // «мр?»
+                    if (t === LOOK_AT_BALL + 12) {
+                        tone('triangle', 520, 860, 0.16, 0.16); // «мяу»
+                        tone('triangle', 860, 480, 0.34, 0.16, 0.15, 14, 8);
+                    }
+                    break;
+                }
+
+                case STATES.CAT_LOVE:
+                    if (t % 18 === 9 && t < 230) note(LOVE_TUNE[(t - 9) / 18], 0.17, 0, 0.3);
+                    // Мурлычет: вдох и выдох
+                    if (t % 110 === 20) breath(420, 520, 0.7, 0.1, 25);
+                    if (t % 110 === 68) breath(420, 300, 0.95, 0.1, 22);
+                    break;
+
+                case STATES.IRIS_OUT:
+                    if (t === 1) arpeggio([NOTE.G4, NOTE.E4, NOTE.C4], 0.2, 0.15, 0.4);
+                    break;
+            }
+        }
+
         function updateLogic() {
             globalFrame++;
             stateTimer++;
+            if (soundOn) playSounds(stateTimer);
 
             switch (currentState) {
                 case STATES.SNIFF_WALK:
                     // Бежит, обнюхивая землю, прямо к кустам
-                    dog.worldX += 0.5;
+                    dog.worldX += RUN_SPEED;
                     dog.sniffCycle = (Math.sin(globalFrame * 0.25) + 1) / 2;
 
                     if (dog.sniffCycle > 0.85 && globalFrame % 8 === 0) {
@@ -1133,10 +1401,7 @@
             // Blit buffer to window
             displayCtx.clearRect(0, 0, displayCanvas.width, displayCanvas.height);
 
-            const scale = Math.max(1, Math.floor(Math.min(
-                window.innerWidth / LOGICAL_W,
-                window.innerHeight / LOGICAL_H
-            )));
+            const scale = getSceneScale();
 
             const scaledW = LOGICAL_W * scale;
             const scaledH = LOGICAL_H * scale;
@@ -1151,9 +1416,21 @@
             );
         }
 
+        function getSceneScale() {
+            return Math.max(1, Math.floor(Math.min(
+                window.innerWidth / LOGICAL_W,
+                window.innerHeight / LOGICAL_H
+            )));
+        }
+
         function resizeCanvas() {
             displayCanvas.width = window.innerWidth;
             displayCanvas.height = window.innerHeight;
+
+            // Кнопка звука стоит в правом верхнем углу сцены, а не окна
+            const scale = getSceneScale();
+            soundButton.style.right = Math.max(0, Math.ceil((window.innerWidth - LOGICAL_W * scale) / 2)) + 10 + 'px';
+            soundButton.style.top = Math.max(0, Math.floor((window.innerHeight - LOGICAL_H * scale) / 2)) + 10 + 'px';
         }
 
         window.addEventListener('resize', resizeCanvas);
