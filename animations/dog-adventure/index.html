@@ -660,7 +660,11 @@
       master = audio.createGain();
       master.gain.value = VOLUME;
       const limiter = audio.createDynamicsCompressor(); // звуки накладываются без хрипа
-      master.connect(limiter);
+      const warmth = audio.createBiquadFilter(); // срезает звенящие верхние частоты
+      warmth.type = 'lowpass';
+      warmth.frequency.value = 2600;
+      master.connect(warmth);
+      warmth.connect(limiter);
       limiter.connect(audio.destination);
 
       noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
@@ -677,18 +681,21 @@
       soundButton.setAttribute('aria-pressed', String(soundOn));
     });
 
-    // Огибающая: громкость растёт ровно 30 мс и плавно затухает. Более резкое начало слышно как хлопок
-    function envelope(start, time, volume) {
+    // Огибающая: громкость растёт 30 мс, более резкое начало слышно как хлопок.
+    // Нота (round) затухает ровно, как у флейты: быстрый спад звучит как удар по металлу
+    function envelope(start, time, volume, round) {
       const gain = audio.createGain();
       gain.gain.setValueAtTime(0, start);
       gain.gain.linearRampToValueAtTime(volume, start + Math.min(0.03, time / 3));
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + time);
+      if (round) gain.gain.linearRampToValueAtTime(0, start + time);
+      else gain.gain.exponentialRampToValueAtTime(0.0001, start + time);
       gain.connect(master);
       return gain;
     }
 
-    // Нота, скользящая от одной частоты к другой. wobble - дрожание высоты в герцах
-    function tone(type, from, to, time, volume, delay = 0, wobble = 0, wobbleRate = 18) {
+    // Нота, скользящая от одной частоты к другой. wobble - дрожание высоты в герцах;
+    // wobbleRate держим ниже 10: частая дрожь превращается в металлический звон
+    function tone(type, from, to, time, volume, delay = 0, wobble = 0, wobbleRate = 8) {
       const start = audio.currentTime + delay;
       const osc = audio.createOscillator();
       osc.type = type;
@@ -704,19 +711,19 @@
         lfo.start(start);
         lfo.stop(start + time);
       }
-      osc.connect(envelope(start, time, volume));
+      osc.connect(envelope(start, time, volume, true));
       osc.start(start);
       osc.stop(start + time);
     }
 
-    // Шум через фильтр: плеск, скольжение, удар о газон
+    // Глухой шум: вода и удар о газон. Высокие частоты срезаны, иначе он скрежещет
     function noise(from, to, time, volume, delay = 0) {
       const start = audio.currentTime + delay;
       const source = audio.createBufferSource();
       const filter = audio.createBiquadFilter();
       source.buffer = noiseBuffer;
       source.loop = true;
-      filter.type = 'bandpass';
+      filter.type = 'lowpass';
       filter.frequency.setValueAtTime(from, start);
       filter.frequency.exponentialRampToValueAtTime(to, start + time);
       source.connect(filter);
@@ -763,19 +770,27 @@
     const RUN_TUNE = [NOTE.C4, NOTE.G4, NOTE.E4, NOTE.G4];
     const LULLABY = [NOTE.E5, NOTE.C5, NOTE.G4, NOTE.C5, NOTE.E4, NOTE.G4, NOTE.C4];
 
-    const pluck = (pitch, volume, delay = 0, time = 0.14) => tone('triangle', pitch, pitch, time, volume, delay);
-    const arpeggio = (notes, step, volume, time) => notes.forEach((n, i) => pluck(n, volume, i * step, time));
+    const note = (pitch, volume, delay = 0, time = 0.2) => tone('sine', pitch, pitch, time, volume, delay);
+    const arpeggio = (notes, step, volume, time) => notes.forEach((n, i) => note(n, volume, i * step, time));
 
     // Шаг - одна мягкая нота, без топота: он звучал как хлопки
-    const soundStep = (pitch, volume = 0.12) => pluck(pitch, volume, 0, 0.18);
+    const soundStep = (pitch, volume = 0.12, time = 0.15) => note(pitch, volume, 0, time);
     const soundPop = () => tone('sine', 300, 900, 0.09, 0.25);
-    const soundSplash = volume => noise(2400, 500, 0.45, volume);
-    const soundBoing = (pitch, volume) => tone('triangle', pitch, pitch * 2.2, 0.32, volume, 0, pitch * 0.25);
 
-    // Живая утка крякает хрипло, резиновая пищит
+    // Плеск - округлое «бульк» из трёх капель и едва слышный шорох воды
+    function soundSplash(volume) {
+      tone('sine', 420, 170, 0.2, volume);
+      tone('sine', 260, 520, 0.12, volume * 0.6, 0.14);
+      tone('sine', 340, 640, 0.1, volume * 0.4, 0.27);
+      noise(700, 300, 0.4, volume * 0.3);
+    }
+
+    const soundBoing = (pitch, volume) => tone('sine', pitch, pitch * 2.2, 0.34, volume, 0, pitch * 0.12);
+
+    // Живая утка крякает, резиновая пищит
     function soundQuack(volume) {
-      tone('sawtooth', 520, 330, 0.13, volume, 0, 60, 45);
-      tone('sawtooth', 480, 290, 0.17, volume, 0.18, 60, 45);
+      tone('sawtooth', 520, 330, 0.13, volume);
+      tone('sawtooth', 480, 290, 0.17, volume, 0.18);
     }
     function soundSqueak(pitch, volume) {
       tone('triangle', pitch, pitch * 1.6, 0.09, volume);
@@ -787,9 +802,6 @@
       switch (currentState) {
         case STATES.RUN:
           if (t % 9 === 0) soundStep(RUN_TUNE[t / 9 % 4]);
-          break;
-        case STATES.SKID:
-          if (t === 1) noise(1400, 400, 0.4, 0.3);
           break;
         case STATES.SPOT:
           if (t === SPOT_WAIT + SPOT_PAN + 8) soundQuack(0.05); // издалека
@@ -804,16 +816,13 @@
           if (t < BACKUP_WALK && t % 12 === 0) soundStep(SCALE[4 - t / 12], 0.16);
           break;
         case STATES.DASH:
-          if (t % 6 === 0) soundStep(RUN_TUNE[t / 6 % 4] * 1.5, 0.15); // тот же бег, но выше и быстрее
+          if (t % 6 === 0) soundStep(RUN_TUNE[t / 6 % 4], 0.1, 0.1); // та же мелодия, но быстрее
           break;
         case STATES.JUMP:
           if (t === 1) tone('triangle', 260, 720, 0.28, 0.25);
           break;
         case STATES.SLIDE:
-          if (t === 1) {
-            soundBoing(130, 0.3);
-            noise(1800, 600, 0.7, 0.2, 0.05);
-          }
+          if (t === 1) soundBoing(130, 0.3);
           if (t === JAW_DROP) tone('triangle', 620, 240, 0.4, 0.25, 0, 20, 9);
           break;
         case STATES.CLOSEUP: {
@@ -825,8 +834,8 @@
         }
         case STATES.HORROR:
           if (t === HORROR_MARK + 1) {
-            tone('square', NOTE.G5, NOTE.G5, 0.09, 0.12);
-            tone('square', NOTE.C6, NOTE.C6, 0.22, 0.12, 0.1);
+            tone('triangle', NOTE.G5, NOTE.G5, 0.12, 0.2);
+            tone('triangle', NOTE.C6, NOTE.C6, 0.26, 0.2, 0.12);
           }
           break;
         case STATES.RETREAT:
@@ -835,17 +844,17 @@
             const k = t / RETREAT_END;
             const pitch = SCALE[Math.round((t * SWING / Math.PI - 1) / 2)];
             soundBoing(pitch / 2, 0.1 + 0.12 * k);
-            pluck(pitch, 0.2 + 0.15 * k, 0, 0.25);
+            note(pitch, 0.2 + 0.15 * k, 0, 0.25);
           }
           break;
         case STATES.SINK:
-          if (t === 1) tone('triangle', 260, 90, 0.35, 0.3, 0, 12, 30);
+          if (t === 1) tone('sine', 260, 90, 0.35, 0.3);
           if (t === SINK_DOWN) soundSplash(0.4);
           break;
         case STATES.FLIGHT:
           if (t === 1) {
             soundBoing(NOTE.C4 / 2, 0.4);
-            pluck(NOTE.C5, 0.35, 0, 0.4);
+            note(NOTE.C5, 0.35, 0, 0.4);
             tone('sine', 420, 1700, 0.75, 0.18, 0.08);
           }
           ducks.forEach((d, i) => {
@@ -867,9 +876,8 @@
           }
           break;
         case STATES.CAT_COME:
-          // Кошка ступает мягко и выше собаки
-          if (t % 11 === 0) pluck(t % 22 ? NOTE.G5 : NOTE.E5, 0.08, 0, 0.1);
-          if (t === 24) { // «мяу»
+          // Кошка ступает бесшумно, слышно только «мяу»
+          if (t === 24) {
             tone('triangle', 520, 860, 0.16, 0.2);
             tone('triangle', 860, 480, 0.34, 0.2, 0.15, 14, 8);
           }
@@ -890,7 +898,7 @@
           if (t === DOG_DREAM + THINK_CLOUD || t === CAT_DREAM + THINK_CLOUD) soundPop();
           if (t === DOG_DREAM + THINK_CLOUD + 18) soundQuack(0.07);
           if (t === CAT_DREAM + THINK_CLOUD + 18) {
-            for (let i = 0; i < 3; i++) tone('sine', 1900, 2500, 0.06, 0.1, i * 0.11);
+            for (let i = 0; i < 2; i++) tone('sine', 1300, 1700, 0.13, 0.06, i * 0.2);
           }
           break;
         case STATES.IRIS_OUT:
