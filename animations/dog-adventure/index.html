@@ -677,11 +677,11 @@
       soundButton.setAttribute('aria-pressed', String(soundOn));
     });
 
-    // Огибающая: быстрая атака и плавное затухание, без щелчков
+    // Огибающая: громкость растёт ровно 30 мс и плавно затухает. Более резкое начало слышно как хлопок
     function envelope(start, time, volume) {
       const gain = audio.createGain();
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.015, time / 3));
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(volume, start + Math.min(0.03, time / 3));
       gain.gain.exponentialRampToValueAtTime(0.0001, start + time);
       gain.connect(master);
       return gain;
@@ -709,7 +709,7 @@
       osc.stop(start + time);
     }
 
-    // Шум через фильтр: шаги, плеск, сопение
+    // Шум через фильтр: плеск, скольжение, удар о газон
     function noise(from, to, time, volume, delay = 0) {
       const start = audio.currentTime + delay;
       const source = audio.createBufferSource();
@@ -725,6 +725,39 @@
       source.stop(start + time);
     }
 
+    // Дыхание: шум плавно нарастает и стихает, а дрожь частотой flutter его дробит -
+    // получается мурлыканье или храп
+    function breath(from, to, time, volume, flutter) {
+      const start = audio.currentTime;
+      const source = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      const rattle = audio.createGain();
+      const swell = audio.createGain();
+      const lfo = audio.createOscillator();
+      const depth = audio.createGain();
+      source.buffer = noiseBuffer;
+      source.loop = true;
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(from, start);
+      filter.frequency.linearRampToValueAtTime(to, start + time);
+      rattle.gain.value = 0.5;
+      depth.gain.value = 0.5;
+      lfo.frequency.value = flutter;
+      swell.gain.setValueAtTime(0, start);
+      swell.gain.linearRampToValueAtTime(volume, start + time * 0.45);
+      swell.gain.linearRampToValueAtTime(0, start + time);
+      lfo.connect(depth);
+      depth.connect(rattle.gain);
+      source.connect(filter);
+      filter.connect(rattle);
+      rattle.connect(swell);
+      swell.connect(master);
+      for (const node of [source, lfo]) {
+        node.start(start);
+        node.stop(start + time);
+      }
+    }
+
     const NOTE = { C4: 262, D4: 294, E4: 330, F4: 349, G4: 392, A4: 440, B4: 494, C5: 523, E5: 659, G5: 784, C6: 1047 };
     const SCALE = [NOTE.C4, NOTE.D4, NOTE.E4, NOTE.F4, NOTE.G4, NOTE.A4, NOTE.B4];
     const RUN_TUNE = [NOTE.C4, NOTE.G4, NOTE.E4, NOTE.G4];
@@ -733,11 +766,8 @@
     const pluck = (pitch, volume, delay = 0, time = 0.14) => tone('triangle', pitch, pitch, time, volume, delay);
     const arpeggio = (notes, step, volume, time) => notes.forEach((n, i) => pluck(n, volume, i * step, time));
 
-    // Шаг - глухой топот и нота, как щипок струны
-    function soundStep(pitch, volume = 0.12) {
-      noise(500, 250, 0.06, 0.25);
-      pluck(pitch, volume);
-    }
+    // Шаг - одна мягкая нота, без топота: он звучал как хлопки
+    const soundStep = (pitch, volume = 0.12) => pluck(pitch, volume, 0, 0.18);
     const soundPop = () => tone('sine', 300, 900, 0.09, 0.25);
     const soundSplash = volume => noise(2400, 500, 0.45, volume);
     const soundBoing = (pitch, volume) => tone('triangle', pitch, pitch * 2.2, 0.32, volume, 0, pitch * 0.25);
@@ -845,17 +875,18 @@
           }
           break;
         case STATES.CAT_LIE:
-          // Мурлычет, пока не уснёт
-          if (t % 44 === 20 && t < CAT_SLEEP) {
-            for (let i = 0; i < 12; i++) noise(340, 240, 0.04, 0.8, i * 0.045);
-          }
+          // Тихо мурлычет, пока не уснёт: вдох чуть выше, выдох ниже и длиннее
+          if (t < CAT_SLEEP && t % 110 === 20) breath(420, 520, 0.7, 0.1, 25);
+          if (t < CAT_SLEEP && t % 110 === 68) breath(420, 300, 0.95, 0.1, 22);
           break;
         case STATES.DREAM:
           // Колыбельная в темпе дыхания
           if (t % 45 === 1) tone('sine', LULLABY[(t - 1) / 45], LULLABY[(t - 1) / 45], 0.9, 0.16);
-          // Сопят вместе с буквами Z: собака ниже, кошка выше
-          if (t % 32 === 6 && t < DOG_DREAM) noise(300, 650, 0.4, 0.16);
-          if (t % 32 === 22 && t < CAT_DREAM) noise(700, 1200, 0.35, 0.09);
+          // Храпят в такт дыханию: на вдохе спинка поднимается и слышен храп, на выдохе - тихий присвист.
+          // Собака храпит низко, кошка - тоньше и в промежутках
+          if ((globalFrame + 30) % 90 === 0) breath(350, 900, 0.7, 0.45, 32);
+          if ((globalFrame + 30) % 90 === 50) tone('sine', 620, 440, 0.4, 0.04);
+          if (globalFrame % 90 === 0) breath(900, 1500, 0.45, 0.12, 42);
           if (t === DOG_DREAM + THINK_CLOUD || t === CAT_DREAM + THINK_CLOUD) soundPop();
           if (t === DOG_DREAM + THINK_CLOUD + 18) soundQuack(0.07);
           if (t === CAT_DREAM + THINK_CLOUD + 18) {
@@ -1496,8 +1527,14 @@
       drawRect(x + 3, y - 2, 5, 4, PALETTE.MOUSE);
       drawRect(x + 8, y - 1, 2, 2, PALETTE.MOUSE);
       drawPixel(x + 10, y - 1, PALETTE.CAT_NOSE);
-      drawRect(x + 1, y - 6, 4, 4, PALETTE.MOUSE_DARK);
-      drawRect(x + 2, y - 5, 2, 2, PALETTE.CAT_NOSE);
+      // Круглые уши на макушке: дальнее выглядывает из-за ближнего
+      ctx.fillStyle = PALETTE.MOUSE_DARK;
+      ctx.fillRect(x + 5, y - 4, 2, 2);
+      ctx.fillRect(x + 5.5, y - 4.5, 1, 0.5);
+      ctx.fillRect(x + 2.5, y - 4.5, 2.5, 3.5);
+      ctx.fillRect(x + 2, y - 4, 3.5, 2.5);
+      ctx.fillStyle = PALETTE.CAT_NOSE;
+      ctx.fillRect(x + 3, y - 3.5, 1.5, 2);
       drawPixel(x + 6, y - 1, PALETTE.DOG_NOSE);
       drawRect(x - 4, y + 3, 2, 1, PALETTE.MOUSE_DARK);
       drawRect(x + 3, y + 3, 2, 1, PALETTE.MOUSE_DARK);
