@@ -94,9 +94,11 @@
         const displayCtx = displayCanvas.getContext('2d');
 
         const offscreenCanvas = document.createElement('canvas');
-        offscreenCanvas.width = LOGICAL_W;
-        offscreenCanvas.height = LOGICAL_H;
+        const DETAIL = 2; // холст вдвое подробнее: для тонких планок, перил и рамок в полпикселя
+        offscreenCanvas.width = LOGICAL_W * DETAIL;
+        offscreenCanvas.height = LOGICAL_H * DETAIL;
         const ctx = offscreenCanvas.getContext('2d');
+        ctx.scale(DETAIL, DETAIL);
         ctx.imageSmoothingEnabled = false;
 
         // Custom 24-color Mediterranean palette
@@ -119,9 +121,13 @@
 
             HOUSE_WALL: '#fff8e1',
             HOUSE_SHADOW: '#ffe082',
-            ROOF_RED: '#e53935',
-            ROOF_DARK: '#b71c1c',
-            WINDOW_DARK: '#263238',
+            ROOF: '#d8703c',
+            ROOF_DARK: '#a84a24',
+            ARCH: '#c9ad88',
+            ARCH_DARK: '#937659',
+            SHUTTER: '#1f6b2a',
+            SHUTTER_DARK: '#0f3f17',
+            CERAMIC: '#fffdf5',
 
             GRASS_TOP: '#76ff03',
             GRASS_DARK: '#52b202',
@@ -161,6 +167,8 @@
             BALL_SHADE: '#8db600',
             BALL_SEAM: '#ffffff',
 
+            BUBBLE: '#b9d9ea', // не белый: иначе пропадает белая грудка кошки
+            BUBBLE_EDGE: '#ffffff',
             SNIFF_BUBBLE: '#e0f7fa',
             HEART_RED: '#ff1744',
             SPARKLE_GOLD: '#ffd600'
@@ -191,6 +199,12 @@
             bounce: 0,
             kicking: false // болтает задними лапами, застряв в кусте
         };
+
+        // На бегу собака представляет кошку: кружки -> облачко -> тает при торможении
+        const THINK_DOTS = 44;
+        const THINK_CLOUD = 60;
+        const THINK_GROW = 7;
+        const THINK_FADE = 32; // кадр внутри DOG_SKID
 
         // Собака лезет в куст: замах -> нырок -> барахтается -> застряла -> барахтается -> рывок
         const BURROW_X = 63;
@@ -343,6 +357,88 @@
             drawRect(px - 2, py - 6, 6, 3, PALETTE.PALM_LIGHT_LEAF);
         }
 
+        // Черепичная крыша, сужается кверху; внизу тень от карниза
+        function drawRoof(x, y, w, h) {
+            for (let i = 0; i < h; i++) {
+                const inset = h - 1 - i;
+                drawRect(x + inset, y + i, w - inset * 2, 1, i === h - 1 ? PALETTE.ROOF_DARK : PALETTE.ROOF);
+            }
+        }
+
+        // Закрытые от жары ставни с тонкими планками
+        function drawShutters(x, y, w, h) {
+            drawRect(x, y, w, h, PALETTE.SHUTTER);
+            ctx.fillStyle = PALETTE.SHUTTER_DARK;
+            for (let i = 0; i < h; i++) ctx.fillRect(x, y + i + 0.5, w, 0.5);
+            drawRect(x + Math.floor(w / 2), y, 1, h, PALETTE.SHUTTER_DARK);
+        }
+
+        // Ряд арок с тенью в глубине и белыми колоннами
+        function drawArcade(x, y, count, archW, h) {
+            const step = archW + 1;
+            for (let i = 0; i < count; i++) {
+                const ax = x + i * step;
+                drawRect(ax, y, archW, h, PALETTE.ARCH);
+                drawRect(ax, y, archW, 3, PALETTE.ARCH_DARK);
+                // Углы проёма скруглены
+                drawRect(ax, y, 1, 2, PALETTE.HOUSE_WALL);
+                drawRect(ax + archW - 1, y, 1, 2, PALETTE.HOUSE_WALL);
+                drawPixel(ax + 1, y, PALETTE.HOUSE_WALL);
+                drawPixel(ax + archW - 2, y, PALETTE.HOUSE_WALL);
+            }
+            for (let i = 0; i <= count; i++) {
+                drawRect(x + i * step - 1, y + 2, 1, h - 2, PALETTE.CERAMIC);
+            }
+        }
+
+        // Балюстрада: перила и тонкие столбики
+        function drawBalustrade(x, y, w) {
+            drawRect(x, y, w, 3, PALETTE.ARCH);
+            ctx.fillStyle = PALETTE.CERAMIC;
+            for (let i = 0; i < w; i++) ctx.fillRect(x + i, y, 0.5, 3);
+            drawRect(x - 1, y, w + 2, 1, PALETTE.CERAMIC);
+            drawRect(x - 1, y + 3, w + 2, 1, PALETTE.HOUSE_SHADOW);
+        }
+
+        function drawCypress(x, y, h) {
+            drawRect(x + 1, y + h - 1, 1, 2, PALETTE.PALM_DARK_TRUNK);
+            drawRect(x + 1, y, 1, h, PALETTE.PALM_LEAF);
+            drawRect(x, y + 3, 3, h - 4, PALETTE.PALM_LEAF);
+            drawRect(x, y + 5, 1, h - 8, PALETTE.PALM_LIGHT_LEAF);
+        }
+
+        // Левая вилла: балкон во всю ширину, под ним арочная галерея
+        function drawLeftVilla() {
+            drawCypress(33, 23, 22);
+            drawRect(3, 18, 28, 28, PALETTE.HOUSE_WALL);
+            drawRect(3, 18, 1, 28, PALETTE.HOUSE_SHADOW);
+            drawRoof(1, 14, 32, 4);
+            drawShutters(6, 21, 5, 9);
+            drawShutters(15, 21, 5, 9);
+            drawShutters(24, 21, 5, 9);
+            drawBalustrade(5, 28, 25);
+            drawArcade(6, 34, 3, 7, 12);
+        }
+
+        // Правая вилла: башня-мирадор с открытой беседкой наверху и крыло с террасой
+        function drawRightVilla() {
+            drawCypress(96, 23, 22);
+            drawRect(61, 26, 20, 20, PALETTE.HOUSE_WALL);
+            drawRect(61, 26, 1, 20, PALETTE.HOUSE_SHADOW);
+            drawBalustrade(62, 24, 18);
+            drawShutters(65, 30, 5, 5);
+            drawShutters(73, 30, 5, 5);
+            drawArcade(64, 37, 2, 7, 9);
+
+            drawRect(80, 12, 14, 34, PALETTE.HOUSE_WALL);
+            drawRect(80, 12, 1, 34, PALETTE.HOUSE_SHADOW);
+            drawRoof(78, 8, 18, 4);
+            drawArcade(82, 13, 2, 5, 7);
+            drawBalustrade(82, 18, 11);
+            drawShutters(85, 25, 5, 8);
+            drawShutters(85, 37, 5, 9);
+        }
+
         function drawEnvironment() {
             // Sunny Sky
             drawRect(0, 0, 128, 20, PALETTE.SKY_TOP);
@@ -380,21 +476,8 @@
                 if ((x * 7) % 11 < 2) drawPixel(x, top + 2 + (x * 5) % 3, PALETTE.EARTH_DARK);
             }
 
-            // Mediterranean Spanish White Houses
-            // House 1 (Left)
-            drawRect(8, 24, 24, 20, PALETTE.HOUSE_WALL);
-            drawRect(8, 24, 2, 20, PALETTE.HOUSE_SHADOW);
-            drawRect(6, 21, 28, 3, PALETTE.ROOF_RED);
-            drawRect(6, 23, 28, 1, PALETTE.ROOF_DARK);
-            drawRect(12, 28, 5, 5, PALETTE.WINDOW_DARK);
-            drawRect(21, 28, 5, 5, PALETTE.WINDOW_DARK);
-
-            // House 2 (Right)
-            drawRect(64, 22, 26, 22, PALETTE.HOUSE_WALL);
-            drawRect(64, 22, 2, 22, PALETTE.HOUSE_SHADOW);
-            drawRect(62, 19, 30, 3, PALETTE.ROOF_RED);
-            drawRect(62, 21, 30, 1, PALETTE.ROOF_DARK);
-            drawRect(72, 26, 6, 6, PALETTE.WINDOW_DARK);
+            drawLeftVilla();
+            drawRightVilla();
 
             // Palm Trees (Lush coastal Mediterranean vibe)
             drawPalmTree(38, 20);
@@ -488,7 +571,7 @@
             drawRect(px + 12, headY, 4, 3, PALETTE.DOG_BROWN);
             drawRect(px + 15, headY + 3, 3, 3, PALETTE.DOG_WHITE);
             drawPixel(px + 17, headY + 3, PALETTE.DOG_NOSE);
-            drawBall(px + 17, headY + 4 - (sniffUp ? 0 : 1), 'normal');
+            drawFullCheek(px + 14, headY + 4);
             drawPixel(px + 14, headY + 2, PALETTE.DOG_NOSE);
 
             // Уши подлетают на бегу
@@ -681,6 +764,47 @@
             drawPixel(px + 1 + (px % 2), py + 1, PALETTE.BALL_SEAM);
         }
 
+        // Мячик спрятан за щекой, чтобы не выдать сюрприз: виден только его тёмный краешек
+        function drawFullCheek(x, y) {
+            drawRect(x, y, 4, 2, PALETTE.DOG_WHITE);
+            drawRect(x, y + 2, 3, 1, PALETTE.DOG_SHADOW);
+            drawPixel(x + 3, y + 1, PALETTE.BALL_SHADE);
+        }
+
+        // Сросшиеся эллипсы с белой рамкой в полпикселя
+        function drawBubble(parts) {
+            const e = 1 / DETAIL;
+            for (const [ox, oy] of [[-e, 0], [e, 0], [0, -e], [0, e], [0, 0]]) {
+                ctx.save();
+                ctx.translate(ox, oy);
+                const color = ox || oy ? PALETTE.BUBBLE_EDGE : PALETTE.BUBBLE;
+                for (const [x, y, rx, ry] of parts) drawEllipse(x, y, rx, ry, color);
+                ctx.restore();
+            }
+        }
+
+        // Облачко мыслей плывёт над собакой, в нём кошка
+        function drawCatThought() {
+            const running = currentState === STATES.SNIFF_WALK && stateTimer >= THINK_DOTS;
+            const skidding = currentState === STATES.DOG_SKID && stateTimer < THINK_FADE;
+            if (!running && !skidding) return;
+
+            const cx = Math.floor(dog.worldX) + 12;
+            const cy = 34;
+            if (skidding || stateTimer >= THINK_DOTS + 8) drawBubble([[cx + 1, 49, 2, 2]]);
+            drawBubble([[cx + 2, 54, 1, 1]]);
+            if (running && stateTimer < THINK_CLOUD) return;
+
+            const grow = running
+                ? Math.min(1, (stateTimer - THINK_CLOUD + 1) / THINK_GROW)
+                : Math.min(1, (THINK_FADE - stateTimer) / THINK_GROW);
+            drawBubble([[0, 0, 14, 10], [-10, 2, 7, 6], [10, 2, 7, 6]].map(([dx, dy, rx, ry]) => [
+                cx + Math.round(dx * grow), cy + Math.round(dy * grow),
+                Math.round(rx * grow), Math.round(ry * grow)
+            ]));
+            if (grow === 1) drawCat(cx - 5, cy - 5, 'dog', 0);
+        }
+
         // Собака стоит перед кустом. mouth: 'closed', 'ball' - держит мячик,
         // 'puff' - замах с надутыми щеками, 'open' - выплёвывает
         function drawDogStanding(x, bounce, mouth, skidding) {
@@ -715,7 +839,7 @@
                 drawRect(hx + 14, hy + 4, 2, 1, PALETTE.ROSE_PINK);
                 drawRect(hx + 13, hy + 1, 2, 1, PALETTE.DOG_NOSE);
                 drawPixel(hx + 18, hy + 2, PALETTE.DOG_NOSE);
-                drawBall(hx + 18, hy + 3, 'normal');
+                drawFullCheek(hx + 14, hy + 4);
                 return;
             }
             drawPixel(hx + 13, hy + 1, PALETTE.DOG_NOSE);
@@ -729,7 +853,7 @@
             drawRect(hx + 15, hy + 2, 3, 3, PALETTE.DOG_WHITE);
             drawPixel(hx + 17, hy + 2, PALETTE.DOG_NOSE);
             if (mouth === 'ball') {
-                drawBall(hx + 17, hy + 3, 'normal');
+                drawFullCheek(hx + 14, hy + 3);
             } else {
                 drawPixel(hx + 16, hy + 5, PALETTE.ROSE_PINK);
             }
@@ -790,7 +914,7 @@
             drawRect(px + 16, frontY + 3, 3, 3, PALETTE.DOG_WHITE);
             drawPixel(px + 15, frontY + 2, PALETTE.DOG_NOSE);
             drawPixel(px + 18, frontY + 3, PALETTE.DOG_NOSE);
-            drawBall(px + 18, frontY + 4, 'normal');
+            drawFullCheek(px + 15, frontY + 4);
         }
 
         // Задний слой куста: рисуется за кошкой. Светлый край остаётся сводом над ней
@@ -1008,6 +1132,7 @@
                     if (beat !== getRunBeat(dog.worldX)) {
                         note(RUN_TUNE[(beat - getRunBeat(DOG_START_X) - 1) % 4], 0.14, 0, 0.16);
                     }
+                    if (t === THINK_CLOUD) tone('sine', 300, 700, 0.12, 0.14); // облачко
                     // Принюхивается: короткий вдох, когда нос у самой земли
                     const sniff = frame => Math.sin(frame * 0.25) > 0.7;
                     if (sniff(globalFrame) && !sniff(globalFrame - 1)) tone('sine', 250, 340, 0.13, 0.07);
@@ -1388,6 +1513,8 @@
                 drawDogStanding(dog.worldX, dog.bounce, mouth, currentState === STATES.DOG_SKID && stateTimer < 34);
             }
 
+            drawCatThought();
+
             // 5. Particles
             drawFX();
 
@@ -1411,7 +1538,7 @@
             displayCtx.imageSmoothingEnabled = false;
             displayCtx.drawImage(
                 offscreenCanvas,
-                0, 0, LOGICAL_W, LOGICAL_H,
+                0, 0, offscreenCanvas.width, offscreenCanvas.height,
                 offsetX, offsetY, scaledW, scaledH
             );
         }
