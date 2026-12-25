@@ -2418,33 +2418,48 @@
         rect(sx, groundY, sw, sh - (groundY - sy), "#5e3a20");
         for (let i = 0; i < 6; i++) rect(sx, groundY + 3 + i * 4, sw, 0.8, "#4a2c17");
 
-        // Цикл 120 кадров: три удара, потом противник лежит на полу
+        // Раунд 120 кадров: три удара по очереди, потом тот, кто пропустил последний, лежит на полу.
+        // В следующем раунде начинает другой ковбой, поэтому очередь не сбивается и падают оба по разу
         const cyc = at % 120;
-        const p = (cyc % 30) / 30;
-        const punchAmt = cyc < 90 && p < 0.35 ? Math.sin((p / 0.35) * Math.PI) : 0;
-        const hit = punchAmt > 0.75;
+        const round = Math.floor(at / 120) % 2;
         const down = cyc >= 90;
+        const turn = Math.min(2, Math.floor(cyc / 30));
+        const attacker = (round + turn) % 2; // 0 — синий слева, 1 — красный справа
+        const p = (cyc % 30) / 30;
+        const punchAmt = !down && p < 0.35 ? Math.sin((p / 0.35) * Math.PI) : 0;
+        const hit = punchAmt > 0.75;
+        const fighters = [
+          { x: 34, dir: 1, shirt: "#2a6f97", hat: "#2b2118" },
+          { x: 54, dir: -1, shirt: "#a4161a", hat: "#111111" }
+        ];
         ctx.save();
         if (hit) ctx.translate((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2); // тряска камеры
-        drawCowboy(sx + 34, groundY + 6, "#2a6f97", "#2b2118", { punch: punchAmt, dir: 1 });
-        if (!down) {
-          drawCowboy(sx + 54 + (hit ? 2 : 0), groundY + 6, "#a4161a", "#111111", {
-            dir: -1,
-            lean: hit ? 0.35 : 0.08 * Math.sin(at * 0.2)
+        fighters.forEach((f, i) => {
+          const attacking = i === attacker;
+          if (down && !attacking) return; // лежащего рисуем отдельно ниже
+          const struck = hit && !attacking;
+          drawCowboy(sx + f.x - (struck ? 2 * f.dir : 0), groundY + 6, f.shirt, f.hat, {
+            dir: f.dir,
+            punch: attacking ? punchAmt : 0,
+            lean: struck ? -0.35 * f.dir : -0.08 * f.dir * Math.sin(at * 0.2)
           });
-          if (hit) boom(sx + 50, sy + 30, 10, "БАМ!", "#ffd23f");
-        } else {
+        });
+        if (hit) boom(sx + (attacker === 0 ? 50 : 38), sy + 30, 10, "БАМ!", "#ffd23f");
+        if (down) {
           // противник лежит, шляпа слетела, над головой кружатся звёздочки
-          drawCowboy(sx + 56, groundY + 4, "#a4161a", "#111111", { lean: Math.PI / 2, noHat: true });
-          rect(sx + 44, groundY + 2, 8, 1.6, "#111111");
-          rect(sx + 46, groundY - 1, 4, 3, "#111111");
+          const loser = fighters[1 - attacker];
+          // зеркалит сцену падения, чтобы левый ковбой падал влево, а не на победителя
+          const mx = (x, w = 0) => sx + (loser.dir < 0 ? x : 88 - x - w);
+          drawCowboy(mx(56), groundY + 4, loser.shirt, loser.hat, { dir: -loser.dir, lean: -loser.dir * Math.PI / 2, noHat: true });
+          rect(mx(44, 8), groundY + 2, 8, 1.6, loser.hat);
+          rect(mx(46, 4), groundY - 1, 4, 3, loser.hat);
           for (let i = 0; i < 3; i++) {
             const a = at * 0.15 + i * 2.1;
-            drawStarShape(sx + 80 + Math.cos(a) * 6, groundY - 4 + Math.sin(a) * 2, 2.2, "#ffd23f");
+            drawStarShape(mx(80) + Math.cos(a) * 6, groundY - 4 + Math.sin(a) * 2, 2.2, "#ffd23f");
           }
           // обломки стула
-          rect(sx + 66, groundY + 8, 9, 1.8, "#a47750");
-          rect(sx + 72, groundY + 5, 1.8, 6, "#a47750");
+          rect(mx(66, 9), groundY + 8, 9, 1.8, "#a47750");
+          rect(mx(72, 1.8), groundY + 5, 1.8, 6, "#a47750");
         }
         ctx.restore();
       } else {
