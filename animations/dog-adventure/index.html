@@ -43,9 +43,12 @@
     const LOGICAL_H = 96;
 
     const offscreen = document.createElement('canvas');
-    offscreen.width = LOGICAL_W;
-    offscreen.height = LOGICAL_H;
+    // Холст вдвое подробнее сетки: тонким планкам ставней нужны половинки пикселя
+    const DETAIL = 2;
+    offscreen.width = LOGICAL_W * DETAIL;
+    offscreen.height = LOGICAL_H * DETAIL;
     const ctx = offscreen.getContext('2d', { alpha: false });
+    ctx.scale(DETAIL, DETAIL);
 
     const display = document.getElementById('displayCanvas');
     const displayCtx = display.getContext('2d', { alpha: false });
@@ -76,7 +79,6 @@
       ARCH: '#c9ad88',
       ARCH_DARK: '#937659',
       SHUTTER: '#1f6b2a',
-      SHUTTER_SLAT: '#185522',
       SHUTTER_DARK: '#0f3f17',
       ROOF: '#d8703c',
       ROOF_DARK: '#a84a24',
@@ -174,7 +176,10 @@
     const LOOK_HOLD = 48;    // сколько взгляд задерживается на каждой утке
     const LOOK_MOVE = 14;    // и за сколько переходит на следующую
     const CLOSEUP_END = LOOK_HOLD * 3 + LOOK_MOVE * 2 + 14;
-    const HORROR_END = 46;
+    const EYES_SQUINT = 10;  // зажмурилась, глаза выстрелили, покачались и вернулись
+    const EYES_BACK = 66;
+    const EYES_IN = 74;
+    const HORROR_END = 88;
     const RETREAT_STEP = 46; // отступает, пока доска не раскачалась
     const RETREAT_SLIP = 80; // лапы перебирают, а доска тащит обратно
     const RETREAT_END = 122;
@@ -670,15 +675,15 @@
       drawRect(28, 31, 41, 15, PALETTE.HOUSE_WALL);
       drawRoof(28, 28, 43, 3);
       drawGallery();
-      drawShutters(32, 35, 3, 6);
+      drawShutters(31, 35, 5, 6);
 
       // Двухэтажная часть
       drawRect(3, 20, 26, 26, PALETTE.HOUSE_WALL);
       drawRect(3, 20, 2, 26, PALETTE.HOUSE_SHADOW);
       drawRoof(1, 16, 30, 4);
-      drawShutters(9, 23, 3, 7);
-      drawShutters(20, 23, 3, 7);
-      drawShutters(9, 35, 3, 7);
+      drawShutters(8, 23, 5, 7);
+      drawShutters(19, 23, 5, 7);
+      drawShutters(8, 35, 5, 7);
       drawRect(19, 36, 6, 10, PALETTE.PALM_TRUNK);
       drawRect(20, 35, 4, 1, PALETTE.PALM_TRUNK);
       drawRect(22, 35, 1, 11, PALETTE.PALM_DARK_TRUNK);
@@ -690,7 +695,7 @@
       drawRect(43, 34, 23, 3, PALETTE.ARCH_DARK); // тень под потолком
       drawRect(43, 37, 1, 7, PALETTE.ARCH_DARK);
       drawRect(43, 44, 23, 2, PALETTE.TILE);
-      drawShutters(53, 38, 3, 5);
+      drawShutters(52, 38, 5, 5);
       // Горшок с геранью в тени
       drawRect(61, 42, 3, 3, PALETTE.ROOF);
       drawRect(60, 40, 5, 2, PALETTE.PALM_LEAF);
@@ -722,7 +727,8 @@
     // Закрытые ставни: планки и щель между створками
     function drawShutters(x, y, w, h) {
       drawRect(x, y, w, h, PALETTE.SHUTTER);
-      for (let i = 1; i < h; i += 2) drawRect(x, y + i, w, 1, PALETTE.SHUTTER_SLAT);
+      ctx.fillStyle = PALETTE.SHUTTER_DARK;
+      for (let i = 0; i < h; i++) ctx.fillRect(x, y + i + 0.5, w, 0.5); // планки в полпикселя
       drawRect(x + Math.floor(w / 2), y, 1, h, PALETTE.SHUTTER_DARK);
     }
 
@@ -1154,8 +1160,44 @@
         drawRect(hx + 2, hy - 1, 3, 3, PALETTE.DOG_WHITE);
         drawPixel(hx + 3, hy + (pose.lookDown ? 1 : 0), PALETTE.DOG_NOSE);
         drawRect(hx + 4, hy + 5, 2, 1, PALETTE.DOG_COLLAR);
+        if (pose.eyes) drawSpringEyes(hx + 4, hy, pose.eyes);
+      } else if (pose.squint) {
+        drawRect(hx + 2, hy + 1, 3, 1, PALETTE.DOG_NOSE);
       } else {
         drawPixel(hx + 3, hy + 1, PALETTE.DOG_NOSE);
+      }
+    }
+
+    // Насколько глаза вылетели из орбит: 1 - пружина в покое, больше 1 - перелёт
+    function getEyesOut(t) {
+      const u = t - EYES_SQUINT;
+      if (u <= 0 || t >= EYES_IN) return 0;
+      const spring = 1 - Math.exp(-u / 9) * Math.cos(u * 0.5);
+      return spring * (1 - smooth((t - EYES_BACK) / (EYES_IN - EYES_BACK)));
+    }
+
+    // Мультяшный ужас: глаза выстреливают к уткам на пружинах и покачиваются
+    function drawSpringEyes(x, y, out) {
+      const sway = Math.round(Math.sin(stateTimer * 0.5) * (stateTimer < 40 ? 1 : 0));
+      const targets = [[10, -6 + sway], [13, 2 - sway]]; // дальний глаз выше, ближний ниже
+      for (const [tx, ty] of targets) {
+        const ex = x + Math.round(tx * out);
+        const ey = y + Math.round(ty * out);
+        // Витки пружины
+        const steps = Math.max(Math.abs(ex - x), Math.abs(ey - y), 1);
+        for (let i = 0; i <= steps; i++) {
+          const cx = x + Math.round((ex - x) * i / steps);
+          const cy = y + Math.round((ey - y) * i / steps);
+          if (i % 2) drawRect(cx, cy - 1, 1, 3, PALETTE.METAL_DARK);
+          else drawPixel(cx, cy + (i % 4 ? 1 : -1), PALETTE.METAL);
+        }
+        // Глазное яблоко с контуром, крошечный зрачок смотрит вниз, на уток
+        drawRect(ex - 2, ey - 4, 5, 9, PALETTE.DOG_NOSE);
+        drawRect(ex - 4, ey - 2, 9, 5, PALETTE.DOG_NOSE);
+        drawRect(ex - 3, ey - 3, 7, 7, PALETTE.DOG_NOSE);
+        drawRect(ex - 2, ey - 3, 5, 7, PALETTE.DOG_WHITE);
+        drawRect(ex - 3, ey - 2, 7, 5, PALETTE.DOG_WHITE);
+        drawRect(ex + 1, ey, 2, 2, PALETTE.DOG_NOSE);
       }
     }
 
@@ -1263,7 +1305,8 @@
 
         case STATES.HORROR:
           return {
-            surface: getBoardY, rear: 5, front: 5, head: -2, scared: true, ear: 'up',
+            surface: getBoardY, rear: 5, front: 5, head: -2, ear: t < EYES_SQUINT ? 'back' : 'up',
+            squint: t < EYES_SQUINT, scared: t >= EYES_SQUINT, eyes: getEyesOut(t),
             tail: [-1, -4], legs: BELLY_LEGS
           };
 
@@ -1441,7 +1484,7 @@
       if (currentState === STATES.FLIGHT) drawFlyingDog();
 
       drawThought();
-      if (currentState === STATES.HORROR && stateTimer > 8) drawExclamation(dog.x + 13, 43);
+      if (currentState === STATES.HORROR && stateTimer > 24) drawExclamation(dog.x + 9, 41);
       drawTwinkle();
       drawParticles();
       ctx.restore();
