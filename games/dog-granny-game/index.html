@@ -112,7 +112,7 @@
     let lastKnitTime = 0;
     let lastAlertBeep = 0;
     let lastDogSoundTime = 0;
-    // ===== ВЕСТЕРН-ЗВУКИ (всё синтезируется, внешних файлов нет) =====
+    // ===== ЗВУКОВЫЕ ЭФФЕКТЫ (всё синтезируется, внешних файлов нет) =====
     let noiseBuf = null;
     let sfxBus = null; // все звуковые эффекты игры идут через этот регулятор
     function sfxOut() {
@@ -187,175 +187,6 @@
       last.connect(g); g.connect(sfxOut());
       osc.start(start);
       osc.stop(start + dur + 0.02);
-    }
-
-    // Стон
-    function groan(start, dur, pitch, vol) {
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      const f = audioCtx.createBiquadFilter();
-      const vib = audioCtx.createOscillator();
-      const vibG = audioCtx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(pitch * 1.15, start);
-      osc.frequency.linearRampToValueAtTime(pitch, start + dur * 0.4);
-      osc.frequency.linearRampToValueAtTime(pitch * 0.72, start + dur);
-      vib.frequency.value = 6; vibG.gain.value = pitch * 0.03;
-      vib.connect(vibG); vibG.connect(osc.frequency);
-      f.type = "bandpass";
-      f.frequency.setValueAtTime(700, start);
-      f.frequency.linearRampToValueAtTime(420, start + dur);
-      f.Q.value = 2.2;
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(vol, start + dur * 0.25);
-      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
-      osc.connect(f); f.connect(g); g.connect(sfxOut());
-      osc.start(start); vib.start(start);
-      osc.stop(start + dur + 0.02); vib.stop(start + dur + 0.02);
-    }
-
-
-    // Удар кулаком в челюсть: хлёсткий шлепок + глухой удар
-    function punch(start, vol = 1) {
-      noiseBurst(start, 0.035, "bandpass", 2200, 0.8, 0.25 * vol);
-      tone(start + 0.005, 0.11, "sine", 170, 55, 0.32 * vol);
-      noiseBurst(start + 0.01, 0.09, "lowpass", 900, 0.7, 0.15 * vol, 150);
-    }
-
-    // Падение тела на пол: тяжёлый удар, отскок, шорох одежды, скрип досок, выдох
-    function bodyFall(start, vol = 1) {
-      // основной тяжёлый удар корпусом
-      tone(start, 0.32, "sine", 95, 32, 0.55 * vol);
-      noiseBurst(start, 0.22, "lowpass", 500, 0.7, 0.35 * vol, 80);
-      noiseBurst(start, 0.04, "bandpass", 1400, 0.9, 0.12 * vol);
-      // отскок / руки и ноги ударяются следом
-      tone(start + 0.14, 0.12, "sine", 120, 45, 0.25 * vol);
-      noiseBurst(start + 0.15, 0.1, "lowpass", 800, 0.7, 0.14 * vol, 150);
-      tone(start + 0.24, 0.08, "sine", 140, 60, 0.12 * vol);
-      // шорох одежды и пыль
-      noiseBurst(start + 0.05, 0.45, "bandpass", 2500, 0.6, 0.04 * vol, 1200);
-      // доски пола под весом
-      if (Math.random() < 0.6) plankCreak(start + 0.1, 0.7 * vol);
-      // выдох «уф»
-      if (Math.random() < 0.5) groan(start + 0.08, 0.3, 120 + Math.random() * 40, 0.06 * vol);
-    }
-
-    // ===== Голоса: крики дерущихся бандитов (хриплый надрывный голос на формантах) =====
-    const SHOUT_VOWELS = [[700, 1120], [700, 1120], [520, 860], [540, 1650]]; // а, а, о, э (мужской голос, чаще «а»)
-    let roughCurve = null;
-    function getRoughCurve() {
-      if (!roughCurve) {
-        roughCurve = new Float32Array(1024);
-        for (let i = 0; i < 1024; i++) roughCurve[i] = Math.tanh(((i / 1023) * 2 - 1) * 1.8);
-      }
-      return roughCurve;
-    }
-
-    // Голосовой тракт: сегменты {dur, p0, p1, vowel, amp}. Хрип = перегруз + рычащая модуляция + сип.
-    function voiceSeq(start, segs) {
-      const ac = audioCtx;
-      const src = ac.createOscillator(); src.type = "sawtooth";
-      const growl = ac.createOscillator(); growl.frequency.value = 30 + Math.random() * 10;
-      const growlG = ac.createGain(); growlG.gain.value = 0.2;
-      const am = ac.createGain(); am.gain.value = 0.75;
-      growl.connect(growlG); growlG.connect(am.gain);
-      const jit = ac.createOscillator(); jit.frequency.value = 27;
-      const jitG = ac.createGain(); jitG.gain.value = segs[0].p0 * 0.025;
-      jit.connect(jitG); jitG.connect(src.frequency);
-      const shaper = ac.createWaveShaper(); shaper.curve = getRoughCurve();
-      src.connect(am); am.connect(shaper);
-      const f1 = ac.createBiquadFilter(); f1.type = "bandpass"; f1.Q.value = 4;
-      const f2 = ac.createBiquadFilter(); f2.type = "bandpass"; f2.Q.value = 6;
-      const f3 = ac.createBiquadFilter(); f3.type = "bandpass"; f3.Q.value = 5; f3.frequency.value = 2700;
-      const g1 = ac.createGain(); g1.gain.value = 1.2;
-      const g2 = ac.createGain(); g2.gain.value = 0.9;
-      const g3 = ac.createGain(); g3.gain.value = 0.15;
-      const env = ac.createGain(); env.gain.setValueAtTime(0.0001, start);
-      shaper.connect(f1); f1.connect(g1); g1.connect(env);
-      shaper.connect(f2); f2.connect(g2); g2.connect(env);
-      shaper.connect(f3); f3.connect(g3); g3.connect(env);
-      // сип / надрыв голоса
-      const br = ac.createBufferSource(); br.buffer = getNoise(); br.loop = true;
-      const brF = ac.createBiquadFilter(); brF.type = "bandpass"; brF.frequency.value = 1600; brF.Q.value = 0.9;
-      const brG = ac.createGain(); brG.gain.value = 0.15;
-      br.connect(brF); brF.connect(brG); brG.connect(env);
-      const chest = ac.createOscillator(); chest.type = "sine";
-      const chestG = ac.createGain(); chestG.gain.value = 0.55;
-      chest.connect(chestG); chestG.connect(env);
-      env.connect(sfxOut());
-
-      let t = start;
-      segs.forEach((s) => {
-        const [v1, v2] = s.vowel;
-        f1.frequency.setTargetAtTime(v1, t, 0.012);
-        f2.frequency.setTargetAtTime(v2, t, 0.012);
-        src.frequency.setValueAtTime(s.p0, t);
-        src.frequency.linearRampToValueAtTime(s.p1, t + s.dur);
-        chest.frequency.setValueAtTime(s.p0, t);
-        chest.frequency.linearRampToValueAtTime(s.p1, t + s.dur);
-        if (s.cons) noiseBurst(t, 0.03, "highpass", 2500, 0.7, s.amp * 0.5);
-        env.gain.setTargetAtTime(s.amp, t + 0.005, 0.008);
-        env.gain.setTargetAtTime(s.amp * 0.04, t + s.dur - 0.025, 0.012);
-        t += s.dur + (s.gap || 0.02);
-      });
-      env.gain.setTargetAtTime(0.0001, t, 0.02);
-      [src, growl, jit, br, chest].forEach((n) => { n.start(start); n.stop(t + 0.15); });
-      return t;
-    }
-
-    const pickVowel = () => SHOUT_VOWELS[Math.floor(Math.random() * SHOUT_VOWELS.length)];
-
-    // Крик «А-а-а-а!» / «Эй!»: тон взлетает и срывается
-    function shout(start, dur, pitch, vol) {
-      const v = pickVowel();
-      pitch = Math.min(110, pitch * 0.42); // низкий мужской рык «А-а-а!»
-      return voiceSeq(start, [
-        { dur: dur * 0.3, p0: pitch * 0.95, p1: pitch * 1.3, vowel: v, amp: vol * 1.8, gap: 0 },
-        { dur: dur * 0.7, p0: pitch * 1.3, p1: pitch * 0.85, vowel: v, amp: vol * 1.8 }
-      ]);
-    }
-
-    // Треск дерева / ломающихся досок
-    function woodCrack(start, vol = 1) {
-      // резкий излом волокон
-      noiseBurst(start, 0.03, "bandpass", 2600, 0.9, 0.22 * vol);
-      noiseBurst(start + 0.02, 0.06, "bandpass", 1300, 1.1, 0.18 * vol);
-      noiseBurst(start + 0.06, 0.14, "lowpass", 700, 0.7, 0.1 * vol, 200);
-      // щепки и мелкие отломки
-      [0.1, 0.15, 0.22, 0.3].forEach((d) => {
-        if (Math.random() < 0.7) {
-          noiseBurst(start + d + Math.random() * 0.03, 0.025, "bandpass", 1500 + Math.random() * 1500, 1.5, 0.06 * vol);
-        }
-      });
-    }
-
-    // Скрип и треск доски под ногой / под тяжестью
-    function plankCreak(start, vol = 1) {
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      const f = audioCtx.createBiquadFilter();
-      const base = 90 + Math.random() * 50;
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(base, start);
-      osc.frequency.linearRampToValueAtTime(base * 1.5, start + 0.18);
-      osc.frequency.linearRampToValueAtTime(base * 1.1, start + 0.32);
-      f.type = "bandpass"; f.frequency.value = 650; f.Q.value = 4;
-      g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.05 * vol, start + 0.06);
-      g.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
-      osc.connect(f); f.connect(g); g.connect(sfxOut());
-      osc.start(start); osc.stop(start + 0.36);
-      noiseBurst(start + 0.2, 0.04, "bandpass", 1800, 1.2, 0.08 * vol);
-    }
-
-    // Скрип шин / визг тормозов
-    function tireScreech(start, dur = 0.5, vol = 1) {
-      noiseBurst(start, dur, "bandpass", 2300, 7, 0.1 * vol, 1500);
-    }
-
-    // Клаксон старого авто
-    function carHorn(start, vol = 1) {
-      [370, 466].forEach((fr) => tone(start, 0.28, "sawtooth", fr, fr * 0.99, 0.03 * vol, 900));
     }
 
     // ===== Бандитская музыка в духе спагетти-вестернов (своя мелодия), играет по кругу во время игры =====
@@ -637,28 +468,31 @@
       }
     }
 
-    // Принюхивание → треск
+    // Принюхивание: два тихих вдоха носом
     function playDogSniff() {
       if (!soundEnabled || !audioCtx) return;
-      woodCrack(audioCtx.currentTime, 0.5);
+      const now = audioCtx.currentTime, pitch = vary(0.15);
+      noiseBurst(now, 0.09, "bandpass", 1900 * pitch, 1.2, 0.035, 2600 * pitch);
+      noiseBurst(now + 0.15, 0.1, "bandpass", 2000 * pitch, 1.2, 0.03, 2800 * pitch);
     }
 
-    // Скулёж → стон раненого
+    // Скулёж: тонкое жалобное «и-и»
     function playDogWhine(short = false) {
       if (!soundEnabled || !audioCtx) return;
-      groan(audioCtx.currentTime, short ? 0.35 : 0.8, short ? 190 : 150, short ? 0.09 : 0.14);
+      const now = audioCtx.currentTime, pitch = vary(0.08);
+      tone(now, short ? 0.25 : 0.35, "triangle", 820 * pitch, 560 * pitch, 0.06);
+      if (!short) tone(now + 0.4, 0.45, "triangle", 760 * pitch, 460 * pitch, 0.06);
     }
 
     // Шаги → мягкие шаги по половицам
     function playStep(fast) {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      // мягкие шаги по деревянному полу (шумовой глухой звук, без тона), изредка скрип половицы
+      // мягкие шаги по деревянному полу (шумовой глухой звук, без тона)
       noiseBurst(now, 0.06 * vary(0.15), "lowpass", (fast ? 450 : 350) * vary(0.2), 0.7, (fast ? 0.09 : 0.06) * vary(0.25), 120);
-      if (fast && Math.random() < 0.12) plankCreak(now, 0.4);
     }
 
-    // Храп → гул мотора с кашлем
+    // Храп бабушки
     function playSnore() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
@@ -917,38 +751,35 @@
       });
     }
 
-    // Кошка → визг шин и злой выкрик
+    // Кошка: шипение «ш-ш-ш»
     function playCatHiss() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      tireScreech(now, 0.4, 0.9);
-      shout(now + 0.05, 0.3, 420, 0.06);
+      noiseBurst(now, 0.5, "highpass", 3000, 0.7, 0.12, 4500);
     }
 
-    // Робот-пылесос → столкновение: удар, треск, гудок
+    // Робот-пылесос: электрическое «бзз» и пружинистый «боинг»
     function playRobotZap() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      punch(now, 0.9);
-      woodCrack(now + 0.04, 0.7);
-      carHorn(now + 0.15, 0.5);
+      tone(now, 0.2, "sawtooth", 130, 110, 0.07, 1400);
+      tone(now + 0.15, 0.3, "sine", 170, 480, 0.14);
     }
 
     // Собака шлёпнулась плашмя на пол после пылесоса
     function playSplat() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      bodyFall(now, 0.8);
+      tone(now, 0.15, "sine", 130, 50, 0.25);
       noiseBurst(now, 0.12, "lowpass", 600, 0.7, 0.2, 150); // шлепок
       playDogWhine(true);
     }
 
-    // Хруст косточки → треск
+    // Хруст косточки
     function playBoneCrunch() {
       if (!soundEnabled || !audioCtx) return;
       const now = audioCtx.currentTime;
-      woodCrack(now, 0.8);
-      woodCrack(now + 0.11, 0.6);
+      [0, 0.09, 0.19].forEach((d) => noiseBurst(now + d, 0.045, "bandpass", 1700 * vary(0.25), 1.5, 0.12));
     }
 
     // Бабушка поймала собаку → грозит спицей: три чётких постукивания «цок-цок-цок» (без криков)
@@ -983,8 +814,8 @@
       ]
     };
     // Уровень 3: косточки как на уровне 2, но та, что была у самой серой кошки (470, 524),
-    // чуть отодвинута вправо (на 22 px), чтобы её было легче забрать, не задев кошку
-    LEVEL_BONES[3] = LEVEL_BONES[2].map((b, i) => i === 1 ? { x: 492, y: 524 } : b);
+    // чуть отодвинута вправо (на 44 px), чтобы её было легче забрать, не задев кошку
+    LEVEL_BONES[3] = LEVEL_BONES[2].map((b, i) => i === 1 ? { x: 514, y: 524 } : b);
     const MAX_LEVEL = 3;
     // Сколько косточек нужно собрать на уровне, чтобы открылся следующий: на уровень 2 — 3, на уровень 3 — 4
     const BONES_TO_ADVANCE = { 1: 3, 2: 4 };
@@ -4009,12 +3840,13 @@
     }
 
     // Касание кошки любой частью собаки: учитываем длину корпуса (от попы -45 до носа +62 по ходу взгляда).
-    // По глубине зона прежняя (±26 от линии кошки): снизу кошку можно обойти.
-    function dogTouchesCat(catX, catY) {
+    // Обход только с одной стороны, иначе собака проходит сквозь кошку: рыжую — снизу, серую — сверху.
+    function dogTouchesCat(which) {
+      const catX = which === 2 ? CAT2.x : 696;
       const dogCenterX = dog.x + 8.5 * dog.dir;
-      const nx = (catX - dogCenterX) / 91;   // полудлина собаки 53.5 + полудлина кошки 38
-      const ny = (dog.y - catY) / 26;
-      return nx * nx + ny * ny < 1;
+      if (Math.abs(catX - dogCenterX) >= 91) return false; // полудлина собаки 53.5 + полудлина кошки 38
+      // рыжая: ниже 480 спина собаки уже под лапами кошки; серая: выше 466 лапы собаки позади лап кошки
+      return which === 2 ? dog.y >= 466 : dog.y <= 480;
     }
 
     function update() {
@@ -4125,10 +3957,11 @@
         dog.hiding = false;
         dog.running = false;
         dog.moving = true;
-        dog.dir = -1;
+        const retreatSide = dog.x > rugRetreat.x ? -1 : 1;
+        dog.dir = retreatSide;
         dog.y += (rugRetreat.y - dog.y) * 0.12;
-        if (dog.x > rugRetreat.x) {
-          dog.x -= 5.6;
+        if (Math.abs(dog.x - rugRetreat.x) > 5.6) {
+          dog.x += 5.6 * retreatSide;
           if (animTime % 5 === 0) spawnDustPuff(dog.x, dog.y, 1);
           if (time - lastStepTime > 8) { playStep(true); lastStepTime = time; }
           msg.textContent = lastCatHit === 2
@@ -4306,11 +4139,12 @@
         });
       }
 
-      if (!passed && !returningToRug && catShockTimer === 0 && level === 3 && dogTouchesCat(CAT2.x, CAT2.y)) {
+      if (!passed && !returningToRug && catShockTimer === 0 && level === 3 && dogTouchesCat(2)) {
         catShockTimer = 42;
         cat2AngryTimer = 115;
         lastCatHit = 2;
-        rugRetreat = { x: 330, y: 472 };
+        // отступает в ту сторону, откуда пришла, чтобы не бежать сквозь кошку
+        rugRetreat = { x: dog.x > CAT2.x ? 560 : 322, y: Math.min(dog.y, 472) };
         dog.moving = false;
         dog.dir = 1;
         playCatHiss();
@@ -4319,7 +4153,7 @@
         return;
       }
 
-      if (!passed && !returningToRug && catShockTimer === 0 && dogTouchesCat(696, 454)) {
+      if (!passed && !returningToRug && catShockTimer === 0 && dogTouchesCat(1)) {
         catShockTimer = 42;
         catAngryTimer = 115;
         lastCatHit = 1;
