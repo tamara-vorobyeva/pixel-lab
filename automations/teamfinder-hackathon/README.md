@@ -1,6 +1,6 @@
 # 🧩 Teamfinder на Google Forms + Sheets – подбор команд для хакатона «Островок»
 
-**Автор:** Тамара Воробьёва · [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva) · Linkedin: https://www.linkedin.com/in/tamara-vorobyeva/
+**Автор:** Тамара Воробьёва · [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva)
 
 **Моя роль:** продакт и проджект-менеджер; работа с требованиями – задача и рамки, требования, согласование с заинтересованными сторонами, проверка и приёмка. ИИ (Claude) готовил черновики и писал код по письменным правилам работы.
 

@@ -57,13 +57,11 @@ You can test and review my active projects instantly in your browser:
     * **Quality Assurance:** 70 manual labels, quality metrics with documented limits, LLM smoke test.
   * **Highlights:** 94% agreement with manual labels (orientation on 70 labels); deployed on Fly.io as a solo participant.
 
-### 🎮 Pixel-Games (experiments)
+### 🎮 Further
 You can play the live games directly in your browser:
-
 * 🕹️ **[Dog-granny-game](https://dog-granny-game.pages.dev/)** · [About](games/dog-granny-game) 
-* 🕹️ **[Dog-cat-game](https://dog-cat-game.pages.dev)** 
-* 🕹️ **[Dog-adventure-game](https://dog-adventure.pages.dev/)**
-
+* 🕹️ **[Dog-cat-animation](https://dog-cat-ypj.pages.dev)** 
+* 🕹️ **[Dog-adventure-animation](https://dog-adventure.pages.dev)**
 
 ---
 
@@ -79,4 +77,4 @@ You can play the live games directly in your browser:
 * **Hosting & Tools:** Git, Cloudflare Pages
 
 ---
-*© 2026. Built with a focus on clean code and great mobile UX.*
+*© 2026. Built with a focus on great UX.*
