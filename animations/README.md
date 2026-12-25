@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="dog-cat/screenshot.png" alt="Dog and cat: a Jack Russell follows a scent to a rose bush and imagines a ginger cat" width="48%">
-  <img src="dog-adventure/screenshot.png" alt="Dog adventure: a Jack Russell on a diving board above a pool with three plastic ducks" width="48%">
+  <img src="dog-adventure/screenshot.png" alt="Dog adventure: a Jack Russell on a diving board above a pool with three rubber ducks" width="48%">
 </p>
 
 ## 🎬 Scenes
@@ -25,7 +25,7 @@ A dog follows a scent to a rose bush, dives in head first and comes nose to nose
 
 **[Watch it](https://dog-adventure.pages.dev)** · [Source](dog-adventure/index.html)
 
-A dog spots ducks in a pool in an Andalusian garden and takes them for real ones. It believes so firmly that it can even smell them. A run-up and a belly slide along the diving board later, the ducks turn out to be plastic. The board has the last word, and the day ends with a nap next to the cat, each dreaming of their own prey.
+A dog spots ducks in a pool in an Andalusian garden and takes them for real ones. It believes so firmly that it can even smell them. A run-up and a belly slide along the diving board later, the ducks turn out to be rubber. The board has the last word, and the day ends with a nap next to the cat, each dreaming of their own prey.
 
 ## 🕹 Controls
 
