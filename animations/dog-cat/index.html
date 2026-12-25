@@ -299,11 +299,11 @@
             drawRect(0, 20, 128, 18, PALETTE.SKY_BOT);
 
             // Clouds
-            const cloudX1 = 12;
+            const cloudX1 = Math.floor((globalFrame * 0.1 + 42) % 160) - 30;
             drawRect(cloudX1, 5, 20, 4, PALETTE.CLOUD);
             drawRect(cloudX1 + 4, 3, 12, 2, PALETTE.CLOUD);
 
-            const cloudX2 = 86;
+            const cloudX2 = Math.floor((globalFrame * 0.06 + 116) % 160) - 30;
             drawRect(cloudX2, 10, 16, 3, PALETTE.CLOUD);
 
             // Луг между холмами и травой (светлее куста, чтобы куст не сливался с фоном)
@@ -1159,14 +1159,29 @@
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
 
-        function gameLoop() {
-            updateLogic();
+        // Фиксированный шаг: 60 обновлений в секунду на экране с любой частотой
+        const STEP = 1000 / 60;
+        let lastTime = null;
+        let accumulator = 0;
+
+        function gameLoop(now) {
+            let elapsed = lastTime === null ? STEP : Math.max(0, now - lastTime);
+            lastTime = now;
+            // На экране 60 Гц гасим дрожание таймера, чтобы кадры не пропускались и не сдваивались
+            if (Math.abs(elapsed - STEP) < 1) elapsed = STEP;
+            // После сворачивания вкладки продолжаем с того же места, а не догоняем
+            accumulator += Math.min(100, elapsed);
+
+            while (accumulator >= STEP) {
+                updateLogic();
+                accumulator -= STEP;
+            }
             render();
             requestAnimationFrame(gameLoop);
         }
 
         window.onload = function() {
-            gameLoop();
+            requestAnimationFrame(gameLoop);
         };
     </script>
 </body>
