@@ -71,11 +71,107 @@
     .sound-btn {
       background: #5b7c8d;
     }
+    .menu { display: contents; }
+    .rotate-hint { display: none; }
+
+    /* Телефоны и планшеты: холст на весь экран, кнопки поверх игры */
+    @media (pointer: coarse) {
+      :root { --btn: clamp(56px, 18vmin, 92px); }
+      * { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      body {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        background: #59402e;
+      }
+      h1, .intro, .key-hint { display: none; }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: min(100%, calc(100vh * 1060 / 560));
+        width: min(100%, calc(100dvh * 1060 / 560));
+        height: auto;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      #message {
+        position: fixed;
+        top: 8px;
+        left: 66px;
+        right: calc(50% + 10vw);
+        margin: 0;
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: rgba(255, 244, 218, 0.85);
+        font-size: 13px;
+        line-height: 1.25;
+        text-align: left;
+        pointer-events: none;
+      }
+      .dpad {
+        position: fixed;
+        left: 10px;
+        bottom: 10px;
+        grid-template-columns: repeat(3, var(--btn));
+        grid-template-rows: repeat(2, var(--btn));
+        opacity: 0.6;
+      }
+      .dpad button { font-size: 30px; }
+      .touch-btn {
+        position: fixed;
+        right: 10px;
+        bottom: 10px;
+        min-width: calc(var(--btn) * 2);
+        height: calc(var(--btn) * 1.4);
+        font-size: 20px;
+        opacity: 0.75;
+      }
+      .sound-btn {
+        position: fixed;
+        left: 10px;
+        width: 48px;
+        height: 44px;
+        padding: 0;
+        font-size: 20px;
+        opacity: 0.85;
+      }
+      #btnPause { top: 8px; }
+      #btnSound { top: 58px; }
+      .menu {
+        position: fixed;
+        left: 50%;
+        bottom: 14%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 12px;
+      }
+      .menu button { padding: 16px 22px; font-size: 18px; white-space: nowrap; }
+      body.playing .menu { display: none; }
+    }
+    /* Телефон держат вертикально: просим повернуть */
+    @media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+      .rotate-hint {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+        background: #e8d8c0;
+        font-size: 24px;
+      }
+      .rotate-hint span { font-size: 72px; }
+    }
   </style>
 </head>
 <body>
   <h1>🐾 Тайная миссия спаниеля</h1>
-  <p>Проберись мимо бабушки, пережди на ковре или за мебелью, остерегайся робота-пылесоса и доберись до пирожков! Постарайся собрать косточки.</p>
+  <p class="intro">Проберись мимо бабушки, пережди на ковре или за мебелью, остерегайся робота-пылесоса и доберись до пирожков! Постарайся собрать косточки.</p>
   <canvas id="game" width="1060" height="560"></canvas>
   <p id="message">Тише! Бабушка дремлет. Стрелки — движение, Пробел — спрятаться. На своём коврике спаниель отдыхает 5 секунд.</p>
   
@@ -89,18 +185,32 @@
       <button id="btnRight" title="Вправо (к пирожкам)">→</button>
     </div>
 
-    <button class="touch-btn" id="btnHide">🤫 Замереть (Пробел)</button>
+    <button class="touch-btn" id="btnHide">🤫 Замереть<span class="key-hint"> (Пробел)</span></button>
     <button class="sound-btn" id="btnPause" onclick="togglePause()">⏸ Пауза (P)</button>
     <button class="sound-btn" id="btnSound" onclick="toggleSound()">🔊 Звук: ВКЛ</button>
+    <div class="menu">
     <button id="startButton" onclick="startGame()">Начать игру</button>
     <button id="levelButton" onclick="startLevel(level < MAX_LEVEL ? level + 1 : 1)" style="display:none">Уровень 2 ➜</button>
+    </div>
   </div>
+  <div class="rotate-hint"><span>📱🔄</span>Поверни телефон набок, и спаниель побежит к пирожкам!</div>
 
   <script>
     const c = document.getElementById("game");
     const ctx = c.getContext("2d");
     const msg = document.getElementById("message");
     const btnSound = document.getElementById("btnSound");
+    const isTouch = window.matchMedia("(pointer: coarse)").matches;
+
+    // Подписи кнопок: на маленьком экране помещаются только значки
+    function soundLabel() {
+      if (isTouch) return soundEnabled ? "🔊" : "🔇";
+      return soundEnabled ? "🔊 Звук: ВКЛ" : "🔇 Звук: ВЫКЛ";
+    }
+    function pauseLabel() {
+      if (isTouch) return paused ? "▶" : "⏸";
+      return paused ? "▶ Продолжить (P)" : "⏸ Пауза (P)";
+    }
 
     // ================= ЗВУКОВОЙ ДВИЖОК (Web Audio API) =================
     let audioCtx = null;
@@ -435,7 +545,7 @@
 
     function toggleSound() {
       soundEnabled = !soundEnabled;
-      btnSound.textContent = soundEnabled ? "🔊 Звук: ВКЛ" : "🔇 Звук: ВЫКЛ";
+      btnSound.textContent = soundLabel();
       if (soundEnabled) {
         initAudio();
         playDogBark(1);
@@ -1088,7 +1198,31 @@
       firstLaunch = true;
     }
     restart();
-    if (firstLaunch) startGame();
+    btnSound.textContent = soundLabel();
+    // На телефоне ждём нажатия «Начать»: без него браузер не разрешит звук и полный экран
+    if (firstLaunch && !isTouch) startGame();
+
+    // Прячем панели браузера, чтобы игре досталось больше места (iPhone этого не умеет)
+    function enterFullscreen() {
+      const root = document.documentElement;
+      if (!isTouch || document.fullscreenElement || !root.requestFullscreen) return;
+      root.requestFullscreen().catch(() => {});
+    }
+    document.querySelector(".menu").addEventListener("click", enterFullscreen);
+
+    // Пока телефон держат вертикально, игра стоит на паузе, чтобы не терялось время
+    const portraitPhone = window.matchMedia("(pointer: coarse) and (orientation: portrait) and (max-width: 600px)");
+    let pausedByRotation = false;
+    portraitPhone.addEventListener("change", e => {
+      if (e.matches && !paused) {
+        keys = {};
+        togglePause();
+        pausedByRotation = paused;
+      } else if (!e.matches) {
+        if (pausedByRotation && paused) togglePause();
+        pausedByRotation = false;
+      }
+    });
 
     window.addEventListener("keydown", e => {
       initAudio();
@@ -1126,6 +1260,7 @@
       btn.addEventListener("mouseleave", end);
       btn.addEventListener("touchstart", start);
       btn.addEventListener("touchend", end);
+      btn.addEventListener("touchcancel", end); // иначе кнопка «залипнет», если касание прервал звонок или жест
     }
     bindButton("btnLeft", "arrowleft");
     bindButton("btnRight", "arrowright");
@@ -3946,17 +4081,17 @@
         pausedAt = Date.now();
         keys[" "] = false;
         if (audioCtx && audioCtx.state === "running") audioCtx.suspend();
-        btn.textContent = "▶ Продолжить (P)";
+        btn.textContent = pauseLabel();
       } else {
         rugPauseUntil += Date.now() - pausedAt;
         if (soundEnabled && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-        btn.textContent = "⏸ Пауза (P)";
+        btn.textContent = pauseLabel();
       }
     }
     function resetPause() {
       paused = false;
       const btn = document.getElementById("btnPause");
-      if (btn) btn.textContent = "⏸ Пауза (P)";
+      if (btn) btn.textContent = pauseLabel();
       if (soundEnabled && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
     }
 
@@ -4482,7 +4617,7 @@
         drawEndBanner(`ПОБЕДА! Уровень ${level} 🐶`, level < MAX_LEVEL && !canAdvance()
           ? `Косточек ${bonesCollected()} из ${bonesNeeded()} — уровень ${level + 1} пока закрыт`
           : level < MAX_LEVEL
-          ? `Дальше — уровень ${level + 1}: жми кнопку под игрой!`
+          ? `Дальше — уровень ${level + 1}: жми кнопку ${isTouch ? "ниже" : "под игрой"}!`
           : "Хитрый кокер-спаниель запрыгнул на столик!");
       }
     }
@@ -4499,13 +4634,14 @@
       ctx.font = "bold 56px sans-serif";
       ctx.fillText("⏸ ПАУЗА", c.width / 2, c.height / 2);
       ctx.font = "22px sans-serif";
-      ctx.fillText("Нажми P, Esc или кнопку «Продолжить»", c.width / 2, c.height / 2 + 42);
+      ctx.fillText(isTouch ? "Нажми ▶ слева вверху" : "Нажми P, Esc или кнопку «Продолжить»", c.width / 2, c.height / 2 + 42);
       ctx.restore();
     }
     const STEP_MS = 1000 / 60;
     let lastFrameTs = 0;
     let stepAcc = 0;
     function loop(ts) {
+      document.body.classList.toggle("playing", gameStarted && !over && !paused); // во время игры меню не мешает
       if (!lastFrameTs) lastFrameTs = ts;
       if (paused) { stepAcc = 0; lastFrameTs = ts; draw(); drawPauseOverlay(); requestAnimationFrame(loop); return; }
       stepAcc += Math.min(250, ts - lastFrameTs); // после сворачивания вкладки не «догоняем» больше 0,25 с

@@ -1,3 +1,5 @@
+**English** · [Русский](README.ru.md)
+
 # 🐶 Secret Mission of the Spaniel - a Retro Browser Stealth Game
 
 **Author:** Tamara Vorobyeva · [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva) · [GitHub](https://github.com/tamara-vorobyeva)
@@ -35,6 +37,7 @@ A one-screen stealth game set in grandma's living room. The spaniel creeps past 
 - **Move:** arrow keys, `WASD` or on-screen buttons.
 - **Freeze:** hold `Space` when grandma looks up; the window curtains hide you completely.
 - **Pause:** `P` or `Esc`.
+- **On a phone or tablet:** hold the device sideways; the arrows, Freeze and pause (⏸) buttons sit on top of the full-screen game.
 - **Goal:** reach the pies. Collect at least 3 bones to unlock level 2 and 4 to unlock level 3. You have three attempts.
 
 ## ✨ Features
@@ -43,6 +46,7 @@ A one-screen stealth game set in grandma's living room. The spaniel creeps past 
 - Obstacles: a cat, a faster robot vacuum from level 2, a second cat on level 3.
 - Cartoon-style collision reactions inspired by classic Disney animation techniques.
 - Sound, score, best score and best time.
+- One version for desktop and touch screens; a phone held upright shows a "rotate your phone" hint and the game pauses.
 
 <p align="center">
   <img src="docs/screenshots/02-spaniel-and-cat.png" alt="The black spaniel meets the ginger cat on the carpet" width="45%">
