@@ -1,110 +1,123 @@
-# 🧩 Teamfinder на Google Forms + Sheets – подбор команд для хакатона «Островок»
+**English** · [Русский](README.ru.md)
 
-**Автор:** Тамара Воробьёва · [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva)
+# 🧩 Teamfinder - Team Matching for the Ostrovok Hackathon
 
-**Моя роль:** продакт и проджект-менеджер; работа с требованиями – задача и рамки, требования, согласование с заинтересованными сторонами, проверка и приёмка. ИИ (Claude) готовил черновики и писал код по письменным правилам работы.
+**Author:** Tamara Vorobyeva · [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva) · [GitHub](https://github.com/tamara-vorobyeva)
 
-> **⚠️ Дисклеймер.** Независимый проект, сделанный по собственной инициативе, чтобы помочь участникам хакатона «Островок» собрать команды. Это не официальный продукт «Островка», и я не работаю в «Островке». В репозитории нет данных участников.
+**My role:** Product and project manager: scope, requirements, alignment, testing and acceptance. AI (Claude) drafted documents and wrote the code under my written working rules.
 
-> **Статус (октябрь 2026):** решение реализовано и покрыто автотестами; проверка на мобильном аккаунте Google (в роли администратора), а также на мобильных устройствах и десктопе (как участник) завершена.
+> **Disclaimer.** An independent project, built on my own initiative. It is not an official Ostrovok product, and I do not work for Ostrovok. The repository holds no participant data; **the tables use mock data**.
 
-**📌 Задача**
-* Участникам хакатона «Островок» без команды нужна команда, а командам – люди на конкретные роли. Сейчас они ищут друг друга в общем чате Telegram, а команды оформляются в боте организатора (`/createteam`, `/invite <ID>`).
-* Инструменту с заявками и приглашениями понадобились бы бэкенд, доступ к боту организатора и решения организаторов, которые ещё не приняты, – к закрытию набора команд он бы не успел.
-* **Этот проект – быстрый вариант:** две анкеты («Ищу команду», «Ищем участника»), форма «Обновить статус» и публичная таблица «Ищу команду / Ищем участника» в Google Sheets с фильтрами по треку, роли, навыкам и стеку. Люди связываются напрямую в Telegram; команды по-прежнему оформляются только в боте.
-* Ценность: рабочий инструмент подбора за дни, а не недели, без бэкенда, хостинга и зависимости от систем организатора.
+> **Status (October 2026):** built and covered by automated tests; 13 real people tested it. Checks on a mobile Google account (as administrator), and on mobile devices and desktop (as participant), are complete.
 
-**🎯 Цели**
-* Запустить рабочий инструмент **до закрытия набора команд** (дата закрытия – открытый вопрос к организаторам).
-* Выполнить два условия, которые я поставила с самого начала: **никогда не публиковать исходные ответы** и **обеспечить весь путь с телефона без VPN** – с запасным вариантом, если Google недоступен у части участников в России.
-* Соблюсти правила организатора: один капитан, не больше 5 человек, команды оформляются только в боте.
+<p align="center">
+  <img src="docs/screenshots/01-team-search-table.png" width="100%" alt="Public Google Sheets board of open team roles with mock data">
+</p>
 
+## 🔗 Links
 
+### Solution
 
-![**Интерактивная Доска объявлений "Ищу команду / Ищем участника"** - тестовые данные](img/screenshot-table-main-tab.png)
+This is a demo: do not enter real data in the forms. The forms and the Board are in Russian.
 
+- [Interactive Board: looking for a team / looking for a member](https://docs.google.com/spreadsheets/d/1QEfY1mZuF5XimUPmM3alQqp0zMbUUANW2L6wslbcMG4/edit)
+- [Form: I am looking for a team](https://forms.gle/1CAdx52QiQKT7mEr9)
+- [Form: we are looking for a member](https://forms.gle/o1VkWidEr4DAQd8T9)
+- [Form: update status](https://forms.gle/wirYApdQDiEuQaP76)
 
+### Case
 
-**🔗 Ссылки - Решение**
+- [Case study](case-study.md): architecture options, decisions, risks, RACI and how the specification was run.
 
-📢 **Ищу команду / Ищем участника**: https://docs.google.com/spreadsheets/d/1QEfY1mZuF5XimUPmM3alQqp0zMbUUANW2L6wslbcMG4/edit
+## 📌 Business Case Overview
 
-🙋Форма «Ищу команду»: 
-https://forms.gle/1CAdx52QiQKT7mEr9 · 
+- **Problem.** Hackathon participants without a team need one, and teams need people for specific roles. They search for each other in a shared Telegram chat, while teams are registered in the organizer's bot.
+- **Why not a full app.** There was not enough time to develop it, there was no way to set up a backend, and the organizers needed a tool that takes minimal effort to maintain.
+- **Fit with the organizer's process.** The solution was designed to fit into the hackathon's existing process: the final step, team registration, is still done by the captain in the organizer's Telegram bot.
+- **Solution.** Low-code: three Google Forms and the interactive Board "Looking for a team / Looking for a member" (a public Google Sheet) with filters by track, role, skills and stack.
 
-🧑‍🤝‍🧑Форма «Ищем участника»: 
-https://forms.gle/o1VkWidEr4DAQd8T9 · 
+## 🎯 Objectives
 
-🔄 Форма «Обновить статус»: 
-https://forms.gle/wirYApdQDiEuQaP76 · 
+- Launch a working tool before team formation closes.
+- Never publish raw responses.
+- Make the whole path work on a phone without VPN, with a fallback if Google is unavailable.
 
-🖥️Таблица администратора (закрытая): https://docs.google.com/spreadsheets/d/1kM0UDc-ZQXc2_g2ad5OMYVZ9P-bPCQ4G3pbpEn-kA2o/edit
+## 🔄 How It Works
 
-**🔗 Ссылки - Кейс**
-🛠 **[Кейс](case-study.ru.md)** – варианты архитектуры, ключевые решения, отклонённые варианты, реестр рисков, RACI и то, как велось ТЗ
-🔒 Полное ТЗ, руководство администратора и код в этом репозитории не опубликованы – доступны по запросу.
+```mermaid
+flowchart TD
+    A([Participants, captains]) -->|fill in the forms| B["3 Google Forms<br/><i>I am looking for a team,<br/>we are looking for a member, update status</i>"]
+    B --> C["Administrator sheet (private)"]
+    M([Organizer]) -.->|"can monitor responses (optional)"| C
+    C -->|script copies allowed fields right away, without moderation| D["Interactive Board<br/><i>Looking for a team / Looking for a member</i>"]
+    D -->|participants and captains get in touch| E([Team agreed])
+    E -.->|"captain and participants enter their new status in the 'update status' form, the Board refreshes automatically"| B
+    E -->|captain registers the team| F[Hackathon organizer's Telegram bot]
+```
+
+Responses reach the Board automatically, with no moderation needed. The organizer can monitor the forms but does not have to.
+
+Claude wrote the Google Apps Script; I tested and accepted it. If a form does not open, the participant sends the answers to the administrator in Telegram, who enters them manually.
+
+## 📱 App Mockup
+
+A mockup of a mobile app with team applications was also prepared. It is a concept, not a working or official product; the people on the screens are fictional. Download the [mockup file](index.html) and open it in a browser.
+
+<p align="center">
+  <img src="docs/screenshots/02-mockup-profile-form.png" width="30%" alt="App mockup: participant profile form">
+  <img src="docs/screenshots/03-mockup-team-list.png" width="30%" alt="App mockup: list of teams with open roles">
+  <img src="docs/screenshots/04-mockup-team-card.png" width="30%" alt="App mockup: team card with members and open positions">
+</p>
+
+## 🧰 Tools & AI Stack
+
+- **Requirements and spec:** Claude (chat).
+- **Implementation:** Claude Code.
+- **Platform:** Google Forms, Google Sheets, Google Apps Script.
+- **Tests:** built-in Node.js test runner.
+- **Version control:** Git, commits only with explicit approval.
+
+## 👩‍💼 What I Did Myself
+
+- **Scope.** Wrote the minimal launch plan and kept the scope within Google Sheets; moved a web catalogue and a Telegram Mini App to the roadmap.
+- **Requirements.** Defined the role list and made the product decisions: Telegram handle plus 4-digit code, one team per captain, a separate status form.
+- **Quality.** Checked the AI output and required fixes.
+- **Acceptance.** Reviewed the specification and the administrator guide, checked the live forms against the specification.
+- **Rollout.** Set the order: a test on my account, then a clean launch on the organizer's account.
+
+## 🤖 What I Did With AI
+
+- Drafts of the specification, form questions, validation rules and instructions.
+- A script that creates the forms, sheets, settings and triggers in one run.
+- Automated tests and a step-by-step administrator guide.
+
+## 📐 Key Decisions & Trade-offs
+
+- **Forms + Sheets instead of a custom backend** - launch within days; cost: no applications or invitations inside the tool.
+- **The Administrator sheet is private, the Board holds values only** - raw responses and codes are never published; cost: edits appear with a delay of up to 10 minutes.
+- **Apps Script instead of formulas** - the rules are covered by tests; cost: a Google warning for the administrator and a daily trigger limit.
+- **No Google sign-in** - a person is identified by handle and code; cost: the forms cannot verify who owns a handle.
+
+## ✅ Results
+
+- 13 real people tested the tool.
+- 47 automated tests pass: 42 rule tests, 4 form tests, 1 smoke test.
+- The script deploys in about 40 minutes: 3 forms and 2 sheets with auto-refresh and optional moderation.
+- Checks from phones without VPN are complete; the last check found no bugs.
+
+## 🔒 Code
+
+The full specification, code and administrator guide are not published in this repository; they are available on request.
+
+## 📁 Repository Structure
+
+- `README.md`, `README.ru.md` - project description.
+- `case-study.md`, `case-study.ru.md` - case study.
+- `index.html` - app mockup.
+- `docs/screenshots/` - screenshots.
 
 ---
 
-**🧰 Инструменты и ИИ**
-* **Требования и ТЗ:** Claude (чат) – из моего минимального плана запуска в ТЗ; варианты архитектуры сравнены в таблице решений.
-* **Реализация:** Claude Code – скрипт Google Apps Script по утверждённому ТЗ и письменным правилам работы.
-* **Платформа:** Google Forms (3 формы с проверками и ветвлением), Google Sheets (закрытая таблица администратора и публичная таблица), Google Apps Script (создание форм и таблиц, очистка данных, триггеры).
-* **Тесты:** встроенный тест-раннер Node.js – тесты правил таблицы и проверок форм, плюс дымовой тест кода таблиц на поддельных данных.
-* **Контроль версий:** Git – коммиты только по явному разрешению.
+*This README shows how the tool was conceived, specified and built: requirements work with AI as the implementation partner.*
 
----
-
-**🧭 Как шла работа**
-* **Рамки.** Я составила минимальный план запуска (две формы, таблицы, фильтры, инструкция), а более функциональные варианты – веб-каталог и Telegram Mini App с заявками – оставила в плане развития.
-* **Требования.** Одно ТЗ (55 версий с журналом изменений) описывает поля форм с проверками, колонки публичной таблицы, правила очистки и идентификации, правила работы с персональными данными, матрицу проверки с телефонов, критерии приёмки, отклонённые варианты с причинами, открытые вопросы к организаторам и словарь терминов.
-* **Выбор архитектуры.** Пять вариантов (Forms + Sheets + Apps Script, статический сайт, веб-приложение на Apps Script, no-code конструкторы, свой бэкенд) сравнены по скорости запуска, доступности в России без VPN, удобству на телефоне и рискам. Выбран Forms + Sheets + Apps Script.
-* **Управляемая реализация.** Правила для ИИ-агента фиксируют рамки («что НЕ делается»), правила, которые код обязан соблюдать, и режим работы: *«Не придумывай – если в ТЗ этого нет, остановись и спроси»*, никаких новых файлов и коммитов без разрешения, у каждого решения в ТЗ – метка автора (организатор / продакт / предложение ИИ).
-* **Проверка перед передачей.** Запуск на моём аккаунте Google с тестовыми данными и реальными телефонами, исправления, затем чистый запуск на аккаунте организатора.
-
----
-
-**👩‍💼 Что я сделала сама**
-* Составила минимальный план запуска и два условия к нему: исходные ответы не публикуются; весь путь проверяется на телефоне без VPN.
-* Выбрала Forms + Sheets, чтобы успеть к сроку, и удержала объём в рамках Google Sheets, когда ИИ уходил в сторону веб-каталога.
-* Сформулировала требования к справочнику ролей: три роли организатора (аналитик, продакт, разработчик) на верхнем уровне, плюс роли, которые участники добавляют сами (дизайнер, проджект-менеджер), и уточнения вроде фронтенд- или бэкенд-разработчика.
-* Приняла продуктовые решения, записанные в ТЗ: идентификация по нику в Telegram и коду из 4 цифр, одна команда на капитана, мягкие ограничения размера команды, обновление статуса отдельной формой, подтверждение необратимых действий.
-* Определила порядок развёртывания: тест на моём аккаунте, затем чистый запуск на аккаунте организатора.
-* Проверяла результаты ИИ и требовала исправлений – формулировки, неясные инструкции, пробелы в руководстве администратора, файлы, созданные без запроса.
-* Провела ревью ТЗ и руководства администратора: утвердила общий словарь терминов, сняла противоречия между документами и сверила живые формы с ТЗ.
-
-**🤖 Что я сделала с ИИ**
-* Черновики ТЗ, вопросов форм, правил проверки и обеих инструкций (для участников и для администратора).
-* Скрипт Apps Script: один запуск `setup()` создаёт все три формы, обе таблицы, настройки и триггеры; `rebuild()` обновляет публичную таблицу после каждой анкеты и раз в 10 минут.
-* Автотесты и пошаговое руководство администратора.
-
----
-
-**📐 Ключевые решения и компромиссы**
-* **Forms + Sheets вместо своего бэкенда** – запуск за дни; цена: в инструменте нет заявок и приглашений, люди договариваются напрямую в Telegram.
-* **Две таблицы, в публичной – только значения** – публичная таблица – отдельный файл, в который попадают только разрешённые колонки в виде значений (без формул, ссылки на таблицу администратора, отметок времени, ссылок на изменение ответа и кодов). Так выполняется моё правило «исходные ответы не публикуются».
-* **Apps Script вместо вложенных формул** – правила очистки (последняя анкета побеждает, статусы, модерация, приведение стека к словарю) – это обычные функции, покрытые тестами; формулы автоматически не проверить. Цена: однократное предупреждение Google «приложение не проверено» для администратора и суточный лимит триггеров (90 минут в сутки на бесплатном аккаунте); плановое обновление идёт раз в 10 минут с запасом, хотя в тесте одно обновление заняло меньше 3 секунд.
-* **Без входа в Google; человек = ник в Telegram + код из 4 цифр** – настройка Google Forms «один ответ на человека» заставляет каждого входить в Google, а многие участники в России не могут или не захотят этого делать. Поэтому форма принимает сколько угодно анкет; в таблице остаётся последняя по каждому нику, а код из первой анкеты должен совпадать во всех следующих анкетах и изменениях статуса. Команда определяется по нику капитана (одна команда на капитана); название команды закрепляется за первым капитаном. Администратор может сбросить код, если сменился капитан или кто-то заполнил анкету под чужим ником.
-* **Третья форма для статуса** – ссылку «Изменить ответ» сохраняют немногие; без отдельной формы таблица заполнилась бы людьми, которые уже нашли команду. Необратимые действия с командой требуют подтверждения.
-* **Двухуровневый справочник ролей** – для фильтра нужны фиксированные значения; специализации дают точность и не отсекают тех, кто выбрал «разработчик, без уточнения».
-* **Стек свободным текстом с приведением к словарю** – около 150 флажков на телефоне неудобны; «js», «JS» и «JavaScript» всё равно становятся одним значением.
-* **Доступность в России** – перед запуском проверка с телефонов у разных операторов; запасная анкета и шаблон сообщения администратору, если Google Forms не открывается.
-
-**✅ Результаты (на сегодня)**
-* ТЗ со структурой таблиц, правилами идентификации, критериями приёмки, RACI, реестром рисков, отклонёнными вариантами, открытыми вопросами к организаторам и словарём терминов; после ревью ТЗ, руководство администратора и тексты форм согласованы между собой.
-* Скрипт Google Apps Script разворачивается примерно за 40 минут: 3 формы, 2 таблицы, автоматическое обновление, модерация, сброс кода, сигнал о спаме, тестовые данные, закрытие набора одной командой.
-* 47 автотестов проходят (42 теста правил, 4 теста проверок форм, 1 дымовой тест).
-* Проверка с тестовыми данными на настоящем аккаунте Google и с телефонов без VPN завершена, последняя проверка не выявила багов.
-
----
-
-**🔒 Код**
-Код (скрипт Google Apps Script, автотесты, сборка) и руководство администратора в этом репозитории не опубликованы – доступны по запросу.
-
-**📁 Состав репозитория**
-* `README.ru.md` – описание проекта *(этот файл)*.
-* `case-study.ru.md` – выдержки из ТЗ: варианты архитектуры, решения, отклонённые варианты, риски, RACI.
-
----
-
-*Этот README показывает, как инструмент был задуман, описан и сделан: это процесс работы с требованиями, где ИИ – партнёр по реализации.*
+**Contact:** [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva) · License: MIT
