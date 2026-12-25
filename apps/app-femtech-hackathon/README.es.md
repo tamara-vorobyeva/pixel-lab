@@ -65,7 +65,7 @@ Cada profesión muestra **mujeres pioneras reales** (perfiles públicos, enlace 
 | Lectores de pantalla | HTML semántico, ARIA (switch, radio, progressbar, aria-live), foco al título al cambiar de pantalla, enlace “Saltar al contenido” |
 
 ## Estado del prototipo
-Prototipo MVP totalmente funcional disponible en entorno web. Ha sido validado y testeado con 200 personas
+Prototipo MVP totalmente funcional disponible en entorno web. Ha sido validado y testeado con más de 200 personas
 reales, y la cifra continúa creciendo tras el lanzamiento de la campaña de comunicación en redes sociales.
 
 Los ajustes y el progreso se guardan en `localStorage` (solo en el dispositivo).
@@ -81,7 +81,7 @@ Los ajustes y el progreso se guardan en `localStorage` (solo en el dispositivo).
 
 ## Simulado / qué haría falta en producción
 
-- **Perfiles de mujeres y mentoras**: ficticios. Producción: CMS + referentes reales con consentimiento.
+- **Historias de «Mujeres que inspiran» y perfiles de mentoras**: ficticios. Las pioneras de cada profesión son reales. Producción: CMS + referentes reales con consentimiento.
 - **Vídeos**: simulados con subtítulos y voz sintética. Producción: vídeos reales con subtítulos WebVTT, audiodescripción e interpretación en LSE.
 - **Mensajería con mentoras, comunidad, ayuda**: simulados. Producción: backend con autenticación, chat moderado y política de protección de menores.
 - **Cursos, becas y recursos**: datos de ejemplo (algunas entidades reales, sin cifras ni fechas). Producción: base de datos curada y actualizada o APIs de las entidades.

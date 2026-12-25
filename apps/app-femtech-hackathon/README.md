@@ -1,4 +1,4 @@
-**English** · [Español](README.es.md)
+**English** · [Español](README.es.md) · [Русский](README.ru.md)
 
 # ♿ AdaptaTech - Accessible Tech Career Guidance for Women with Disabilities
 
@@ -6,15 +6,15 @@
 
 **My role:** Analyst and UX designer in the six-member team InGENiosas; I did the research, the user flows and the accessibility design. Claude Code wrote the code in several iterations under my direction.
 
-> Built at the 2nd Femtech Hackathon (IIº Hackathona Yes We Tech), 6-7 November 2026, Málaga, supported by the Google Safety Engineering Center (GSEC). Independent hackathon project, not an official product of the organizers. Mentor, company and job data are fictional and course data is sample data; the role models are real public figures.
+> Built at the 2nd Femtech Hackathon (IIº Hackathona Yes We Tech), 6-7 November 2026, Málaga, supported by the Google Safety Engineering Center (GSEC). Independent hackathon project, not an official product of the organizers. Mentor, company and job data are fictional and course data is sample data; the pioneers shown for each profession are real public figures, while the "Women who inspire" stories are fictional.
 
 > **Status (December 2026):** hackathon prototype, not a launched product. First prize (team result). The platform runs in the browser; messaging, videos, mentor and company profiles are simulated.
 
 <p align="center">
-  <img src="docs/screenshots/01-home-dashboard.png" alt="Screenshot 1" width="24%">
-  <img src="docs/screenshots/02-courses-filters.png" alt="Screenshot 2" width="24%">
-  <img src="docs/screenshots/03-job-offer.png" alt="Screenshot 3" width="24%">
-  <img src="docs/screenshots/04-accessibility-settings.png" alt="Screenshot 4" width="24%">
+  <img src="docs/screenshots/01-home-dashboard.png" alt="Home screen with career path progress and recommended professions" width="24%">
+  <img src="docs/screenshots/02-courses-filters.png" alt="Course list with search and filters" width="24%">
+  <img src="docs/screenshots/03-job-offer.png" alt="Jobs and internships with the adaptations each employer offers" width="24%">
+  <img src="docs/screenshots/04-accessibility-settings.png" alt="Accessibility settings: text size, easy reading, high contrast, spacing and reduced motion" width="24%">
 </p>
 
 ## 🔗 Links
@@ -101,11 +101,11 @@ npm run build   # type check + production build
 
 ## 📁 Repository Structure
 
-- `README.md` - this file; `README.es.md` - Spanish version
+- `README.md` - this file; `README.es.md` - Spanish version; `README.ru.md` - Russian version
 - `index.html`, `vite.config.ts`, `package.json` - app entry and build setup
 - `src/` - screens, components, data and state of the app
 - `public/` - favicon
-- `docs/screenshots/` - screenshots and the design mockup
+- `docs/screenshots/` - screenshots
 - `AGENTS.md` - short guide for coding agents
 
 ---

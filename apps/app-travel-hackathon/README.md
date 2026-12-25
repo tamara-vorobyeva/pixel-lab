@@ -1,3 +1,5 @@
+**English** · [Русский](README.ru.md)
+
 # ✨ Sozvezdie - Agentic Hotel Search from Open Geodata
 
 **Author:** Tamara Vorobyeva · [LinkedIn](https://www.linkedin.com/in/tamara-vorobyeva) · [GitHub](https://github.com/tamara-vorobyeva)
@@ -169,7 +171,7 @@ Hotel list, building outlines, roads and venues: [OpenStreetMap](https://www.ope
 
 ## 📁 Repository Structure
 
-- `README.md` - this case study
+- `README.md`, `README.ru.md` - this case study in English and Russian
 - `assets/` - logo, title illustration and ranking diagram
 - `docs/screenshots/` - screenshots of the prototype
 
