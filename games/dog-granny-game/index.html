@@ -150,7 +150,7 @@
     function vary(spread) { return 1 + (Math.random() * 2 - 1) * spread; }
 
     // Шумовой всплеск через фильтр
-    function noiseBurst(start, dur, type, freq, q, vol, freqEnd) {
+    function noiseBurst(start, dur, type, freq, q, vol, freqEnd, attack = 0) {
       const src = audioCtx.createBufferSource();
       src.buffer = getNoise();
       src.loop = true;
@@ -160,7 +160,9 @@
       if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, start + dur);
       f.Q.setValueAtTime(q, start);
       const g = audioCtx.createGain();
-      g.gain.setValueAtTime(vol, start);
+      // плавное начало убирает щелчок
+      g.gain.setValueAtTime(attack ? 0.0001 : vol, start);
+      if (attack) g.gain.linearRampToValueAtTime(vol, start + attack);
       g.gain.exponentialRampToValueAtTime(0.001, start + dur);
       src.connect(f); f.connect(g); g.connect(sfxOut());
       src.start(start, Math.random());
@@ -505,7 +507,7 @@
     function playKnitClick() {
       if (!soundEnabled || !audioCtx) return;
       if (Math.random() < 0.5) return;
-      noiseBurst(audioCtx.currentTime, 0.14, "bandpass", 1100, 0.5, 0.018, 600);
+      noiseBurst(audioCtx.currentTime, 0.2, "lowpass", 420 * vary(0.15), 0.5, 0.012 * vary(0.25), 220, 0.05);
     }
 
     // Пробуждение бабушки → старческое покашливание «кхе-кхе»
