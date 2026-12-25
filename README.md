@@ -66,6 +66,7 @@ You can play the live games directly in your browser:
 ---
 
 ## 📁 Repository Structure
+* **`/animations`** — [pixel-art looping scenes](animations) drawn in code.
 * **`/automations/teamfinder-hackathon`** — case study.
 * **`/landings/fashion-app`** — Source code for the Mylook landing page.
 * **`/games`** — Source files and assets for my browser mini-games.
