@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Jack Russell Trampoline Pool Adventure</title>
   <style>
     * {
@@ -14,19 +14,19 @@
     body, html {
       width: 100%;
       height: 100%;
-      background-color: #0b0d10;
+      background-color: #121c22;
       display: flex;
       justify-content: center;
       align-items: center;
       overflow: hidden;
-      font-family: monospace;
     }
     canvas {
-      image-rendering: pixelated;
       image-rendering: crisp-edges;
+      image-rendering: pixelated;
       display: block;
-      background: #000;
       cursor: pointer;
+      border-radius: 4px;
+      box-shadow: 0 0 35px rgba(0, 0, 0, 0.9);
     }
   </style>
 </head>
@@ -35,7 +35,10 @@
   <canvas id="displayCanvas"></canvas>
 
   <script>
-    // --- CANVAS & SCALING SETUP ---
+    // История: собака издалека видит в бассейне уток и принимает их за живых. С разбега запрыгивает
+    // на трамплин, проезжает на животе до края и вблизи понимает, что утки пластиковые:
+    // король, полицейский и Барби. Пятится, но поздно: трамплин выстреливает её в небо.
+
     const LOGICAL_W = 128;
     const LOGICAL_H = 96;
 
@@ -47,302 +50,479 @@
     const display = document.getElementById('displayCanvas');
     const displayCtx = display.getContext('2d', { alpha: false });
 
-    // --- COLOR PALETTE (Strict 24 Colors) ---
     const PALETTE = {
-      SKY_TOP:     '#224466',
-      SKY_BOT:     '#447799',
-      SUN:         '#ffdd77',
-      PALM_TRUNK:  '#664422',
-      PALM_LEAF:   '#227733',
-      PALM_DARK:   '#114411',
-      GRASS_LIGHT: '#55aa33',
-      GRASS_DARK:  '#337722',
-      POOL_RIM:    '#3399ff',
-      POOL_INNER:  '#1155cc',
-      WATER_LIGHT: '#55ccff',
-      WATER_DEEP:  '#0088dd',
-      BOARD_WOOD:  '#cc8833',
-      BOARD_DARK:  '#884411',
-      DUCK_YELLOW: '#ffcc00',
-      DUCK_ORANGE: '#ff6600',
-      DOG_WHITE:   '#ffffff',
-      DOG_SHADOW:  '#c0c8d0',
-      DOG_BROWN:   '#c85a17',
-      DOG_NOSE:    '#111111',
-      DOG_COLLAR:  '#e62222',
-      CLOUD_WHITE: '#eef8ff',
-      SHADOW:      '#224422'
+      SKY: '#74c7ff',
+      CLOUD: '#ffffff',
+
+      HILL_DISTANT: '#c5e1a5',
+      HILL_MID: '#aed581',
+      MEADOW: '#9ccc65',
+      EARTH: '#b98a5a',
+      EARTH_DARK: '#9a6d42',
+
+      PALM_TRUNK: '#795548',
+      PALM_DARK_TRUNK: '#4e342e',
+      PALM_LEAF: '#388e3c',
+      PALM_LIGHT_LEAF: '#66bb6a',
+      BUSH_DARK: '#3f7d3a',
+      BUSH: '#57964a',
+      BUSH_LIGHT: '#78b062',
+      OLIVE_DARK: '#4f6b3c',
+      OLIVE: '#6f8f55',
+      OLIVE_LIGHT: '#9db67c',
+
+      HOUSE_WALL: '#fff8e1',
+      HOUSE_SHADOW: '#ffe082',
+      ARCH: '#c9ad88',
+      ARCH_DARK: '#937659',
+      SHUTTER: '#1f6b2a',
+      SHUTTER_SLAT: '#185522',
+      SHUTTER_DARK: '#0f3f17',
+      ROOF: '#d8703c',
+      ROOF_DARK: '#a84a24',
+
+      GRASS_TOP: '#76ff03',
+      GRASS_DARK: '#52b202',
+      LAWN: '#6db33f',
+      LAWN_TUFT: '#5da035',
+
+      TILE: '#b08573',
+      TILE_SEAM: '#94695a',
+
+      CERAMIC: '#fffdf5',
+      CERAMIC_SHADE: '#c5d5e4',
+      AZULEJO: '#1565c0',
+      AZULEJO_DARK: '#0d47a1',
+      GERANIUM: '#ff1744',
+      POOL_WALL: '#0277bd',
+      WATER: '#29b6f6',
+      WATER_DEEP: '#0f9ade',
+      WATER_LIGHT: '#81d4fa',
+      FOAM: '#e0f7fa',
+
+      BOARD_TOP: '#ffb74d',
+      BOARD_SIDE: '#a1561f',
+      BOARD_TIP: '#d50000',
+      METAL: '#b0bec5',
+      METAL_DARK: '#607d8b',
+
+      DUCK: '#ffd600',
+      DUCK_SHADE: '#ff9f00',
+      DUCK_SHINE: '#fffde7',
+      DUCK_BEAK: '#ff3d00',
+      CROWN: '#ff9100',
+      CROWN_DARK: '#c75b00',
+      GEM: '#d50000',
+      POLICE: '#1a237e',
+      POLICE_LIGHT: '#3949ab',
+      BARBIE_PINK: '#ff4fa3',
+      BARBIE_DARK: '#d81b78',
+      BARBIE_CHEEK: '#ff9e80',
+      BARBIE_HAIR: '#fff6c2',
+      BARBIE_HAIR_SHADE: '#e6cf7a',
+      EYESHADOW: '#00b8d4',
+
+      MALLARD_HEAD: '#00796b',
+      MALLARD_CHEST: '#795548',
+      MALLARD_BODY: '#b0bec5',
+      MALLARD_WING: '#607d8b',
+
+      DOG_WHITE: '#ffffff',
+      DOG_SHADOW: '#cfd8dc',
+      DOG_BROWN: '#e65100',
+      DOG_DARK_BROWN: '#bf360c',
+      DOG_NOSE: '#1a161a',
+      DOG_COLLAR: '#d50000',
+
+      BUBBLE: '#ffffff',
+      BUBBLE_EDGE: '#546e7a',
+      TRAIL: '#e0f7fa',
+      GOLD: '#ffd600'
     };
 
-    // --- UNEVEN TERRAIN PROFILE ---
-    function getTerrainY(x) {
-      if (x < 0) return 68;
-      if (x < 58) {
-        return 68 + Math.round(Math.sin(x * 0.12) * 2.5 + Math.cos(x * 0.22) * 1.5);
-      }
-      return 68;
+    // --- СОСТОЯНИЯ И ТАЙМИНГ (в кадрах, 60 кадров = 1 секунда) ---
+    const STATES = {
+      RUN: 0,        // бежит по лугу
+      SKID: 1,       // тормозит с заносом
+      SPOT: 2,       // камера показывает, что она увидела вдалеке: бассейн с утками
+      THINK: 3,      // воображает живую утку
+      BACKUP: 4,     // отходит для разбега и приседает
+      DASH: 5,       // долго бежит к бассейну
+      JUMP: 6,       // прыгает на трамплин
+      SLIDE: 7,      // едет по доске на животе до самого края
+      CLOSEUP: 8,    // глазами собаки: утки крупно, одна за другой
+      HORROR: 9,     // застыла в ужасе
+      RETREAT: 10,   // пятится, но доска раскачивается всё сильнее
+      SINK: 11,      // доска прогнулась до воды, пауза
+      FLIGHT: 12,    // доска выстреливает собаку, утки подпрыгивают
+      AFTERMATH: 13, // звёздочка в небе
+      IRIS_OUT: 14
+    };
+
+    const SKID_END = 40;
+    const SPOT_WAIT = 14;    // взгляд уходит к бассейну, задерживается и возвращается
+    const SPOT_PAN = 42;
+    const SPOT_HOLD = 46;
+    const SPOT_END = SPOT_WAIT + SPOT_PAN * 2 + SPOT_HOLD;
+    const THINK_CLOUD = 24;
+    const THINK_REAL = 60;   // утка в облачке превращается в живую
+    const THINK_END = 114;
+    const BACKUP_WALK = 46;
+    const BACKUP_END = 66;
+    const JUMP_FLIGHT = 20;
+    const SLIDE_END = 88;
+    const LOOK_HOLD = 48;    // сколько взгляд задерживается на каждой утке
+    const LOOK_MOVE = 14;    // и за сколько переходит на следующую
+    const CLOSEUP_END = LOOK_HOLD * 3 + LOOK_MOVE * 2 + 14;
+    const HORROR_END = 46;
+    const RETREAT_STEP = 46; // отступает, пока доска не раскачалась
+    const RETREAT_SLIP = 80; // лапы перебирают, а доска тащит обратно
+    const RETREAT_END = 122;
+    const SINK_DOWN = 9;
+    const SINK_END = 36;
+    const FLIGHT_END = 66;
+    const HOP_TIME = 20;     // первый прыжок утки, затем маленький второй
+    const HOP_AGAIN = 10;
+    const TWINKLE_END = 26;
+    const AFTER_END = 100;
+    const IRIS_END = 70;
+
+    let currentState = STATES.RUN;
+    let stateTimer = 0;
+    let globalFrame = 0;
+
+    function goTo(state) {
+      currentState = state;
+      stateTimer = 0;
     }
 
-    // --- GAME STATES ---
-    const STATES = {
-      APPROACH:    'APPROACH',
-      OBSERVE:     'OBSERVE',
-      JUMP_IN:     'JUMP_IN',     // Jump onto springboard
-      CREEPING:    'CREEPING',    // Creep toward edge of board
-      POUNCE_PREP: 'POUNCE_PREP', // High rump pounce pose watching ducks
-      FLY_UP:      'FLY_UP',      // Extended floaty flight with 360 somersaults
-      RESET:       'RESET'
-    };
+    // --- МЕСТО ДЕЙСТВИЯ ---
+    const POOL_TOP = 70;     // дальний край воды
+    const POOL_BOTTOM = 88;  // ближний край воды
 
-    let state = STATES.APPROACH;
-    let stateTimer = 0;
-    let screenShake = 0;
-    let springCompress = 0;
+    const BOARD_X = 48;
+    const BOARD_PIVOT = 58;
+    const BOARD_TIP = 90;
+    const BOARD_Y = 60;
+    const BEND_MAX = 13;     // на таком прогибе край доски касается воды
 
-    const POOL_X = 60;
-    const POOL_Y = 58;
-    const POOL_W = 60;
-    const POOL_H = 28;
+    const RUN_SPEED = 0.6;
+    const DASH_SPEED = 1.3;
+    const DOG_START_X = -106;
+    const DOG_STOP_X = -54; // отсюда до бассейна больше сотни пикселей
+    const DOG_DASH_X = -76;  // отсюда начинается разбег
+    const DOG_JUMP_X = 32;
+    const DOG_LAND_X = 52;
+    const DOG_EDGE_X = 77;   // лежит на самом краю, нос над водой
+    const DOG_SINK_X = 74;
 
-    const BOARD_X = POOL_X + 8;
-    const BOARD_Y = POOL_Y + 8;
+    // Мир шире экрана: камера стоит у луга, потом догоняет собаку до бассейна
+    const CAMERA_START = -80;
+    let camera = CAMERA_START;
 
-    let dog = {
-      x: -28,
-      y: 68,
-      vx: 0,
-      vy: 0,
-      frame: 0,
-      animTimer: 0,
-      bounceY: 0,
-      wobble: 0,
-      tailWag: 0,
-      flipFrame: 0
-    };
+    const dog = { x: DOG_START_X, fromX: DOG_STOP_X };
+    const board = { bend: 0, speed: 0 };
 
-    // Ducks in pool
-    let ducks = [
-      { x: POOL_X + 28, y: POOL_Y + 12, bobOffset: 0, hopY: 0, hopVy: 0 },
-      { x: POOL_X + 42, y: POOL_Y + 15, bobOffset: 1.5, hopY: 0, hopVy: 0 },
-      { x: POOL_X + 48, y: POOL_Y + 8,  bobOffset: 3.0, hopY: 0, hopVy: 0 }
+    // x - середина утки, y - ватерлиния
+    const ducks = [
+      { x: 101, y: 78, phase: 0.0, rock: 0, hop: 0, hat: 0, costume: 'king' },
+      { x: 121, y: 76, phase: 1.9, rock: 0, hop: 0, hat: 0, costume: 'police' },
+      { x: 110, y: 87, phase: 3.7, rock: 0, hop: 0, hat: 0, costume: 'barbie' }
     ];
 
-    // Particle Pool
-    const MAX_PARTICLES = 80;
-    const particles = [];
-    for (let i = 0; i < MAX_PARTICLES; i++) {
-      particles.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, color: '#fff', life: 0 });
-    }
-
-    function spawnParticle(x, y, vx, vy, color, life) {
-      for (let i = 0; i < MAX_PARTICLES; i++) {
-        if (!particles[i].active) {
-          particles[i].active = true;
-          particles[i].x = x;
-          particles[i].y = y;
-          particles[i].vx = vx;
-          particles[i].vy = vy;
-          particles[i].color = color;
-          particles[i].life = life;
-          return;
-        }
-      }
-    }
-
-    // --- RESIZE BLITTING ---
-    function resizeCanvas() {
-      const scale = Math.max(1, Math.floor(Math.min(window.innerWidth / LOGICAL_W, window.innerHeight / LOGICAL_H)));
-      display.width = LOGICAL_W * scale;
-      display.height = LOGICAL_H * scale;
-      displayCtx.imageSmoothingEnabled = false;
-      ctx.imageSmoothingEnabled = false;
-    }
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
+    const rings = [];
 
     function resetScene() {
-      state = STATES.APPROACH;
-      stateTimer = 0;
-      springCompress = 0;
-      dog.x = -28;
-      dog.y = 68;
-      dog.vx = 0;
-      dog.vy = 0;
-      dog.bounceY = 0;
-      dog.wobble = 0;
-      dog.flipFrame = 0;
-
-      ducks.forEach(d => { d.hopY = 0; d.hopVy = 0; });
-      for (let p of particles) p.active = false;
+      globalFrame = 0; // облака и волны начинают круг с того же места
+      camera = CAMERA_START;
+      dog.x = DOG_START_X;
+      dog.fromX = DOG_STOP_X;
+      board.bend = 0;
+      board.speed = 0;
+      for (const d of ducks) d.rock = d.hop = d.hat = 0;
+      rings.length = 0;
+      for (const p of particles) p.active = false;
+      goTo(STATES.RUN);
     }
 
-    window.addEventListener('click', () => {
-      if (state === STATES.APPROACH || state === STATES.OBSERVE) {
-        triggerJump();
+    // Неровный газон, который выравнивается к бортику бассейна
+    function getGroundY(x) {
+      const flat = Math.min(1, Math.max(0, (46 - x) / 18));
+      return Math.floor(68 + (Math.sin(x * 0.12) * 1.8 + Math.cos(x * 0.05) * 1.2) * flat);
+    }
+
+    // Левый край воды идёт наискосок: бассейн виден чуть сверху
+    function getPoolLeft(y) {
+      return 60 - Math.floor((y - POOL_TOP) * 0.4);
+    }
+
+    // Доска закреплена у бортика и гнётся тем сильнее, чем ближе к краю
+    function getBoardY(x) {
+      const u = Math.min(1.05, Math.max(0, (x - BOARD_PIVOT) / (BOARD_TIP - BOARD_PIVOT)));
+      return BOARD_Y + Math.round(board.bend * Math.pow(u, 1.4));
+    }
+
+    function clamp01(t) {
+      return Math.min(1, Math.max(0, t));
+    }
+
+    // Плавный разгон и остановка
+    function smooth(t) {
+      const k = clamp01(t);
+      return k * k * (3 - 2 * k);
+    }
+
+    function updateCamera() {
+      if (currentState === STATES.SPOT) {
+        const there = smooth((stateTimer - SPOT_WAIT) / SPOT_PAN);
+        const back = smooth((stateTimer - SPOT_WAIT - SPOT_PAN - SPOT_HOLD) / SPOT_PAN);
+        camera = CAMERA_START * (1 - there + back);
+      } else if (currentState < STATES.DASH) {
+        camera += (CAMERA_START - camera) * 0.15; // клик мог прервать взгляд на полпути
+      } else {
+        camera = CAMERA_START * (1 - smooth((dog.x - DOG_DASH_X) / (DOG_JUMP_X - DOG_DASH_X)));
       }
+      if (currentState > STATES.DASH) camera = 0;
+    }
+
+    // --- ЧАСТИЦЫ ---
+    const MAX_PARTICLES = 40;
+    const particles = [];
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      particles.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, color: '', type: 'dot' });
+    }
+
+    function spawnParticle(x, y, vx, vy, life, color, type = 'dot') {
+      const p = particles.find(item => !item.active);
+      if (!p) return;
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.vx = vx;
+      p.vy = vy;
+      p.life = life;
+      p.color = color;
+      p.type = type;
+    }
+
+    function updateParticles() {
+      for (const p of particles) {
+        if (!p.active) continue;
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.type === 'drop') p.vy += 0.09; // капли падают дугой
+        p.life--;
+        if (p.life <= 0) p.active = false;
+      }
+    }
+
+    function splash(x, y, count, power) {
+      for (let i = 0; i < count; i++) {
+        spawnParticle(
+          x + (Math.random() - 0.5) * 8, y,
+          (Math.random() - 0.5) * 1.6 * power, (-0.7 - Math.random() * 0.9) * power,
+          18 + Math.random() * 10,
+          i % 3 === 0 ? PALETTE.WATER_LIGHT : PALETTE.FOAM, 'drop'
+        );
+      }
+      rings.push({ x: x, y: y + 2, age: 0 });
+    }
+
+    // --- ЛОГИКА ---
+    // Доска как пружина: стремится к прогибу под весом и колеблется вокруг него
+    function updateBoardSpring(target, stiffness, damping) {
+      board.speed += (target - board.bend) * stiffness - board.speed * damping;
+      board.bend += board.speed;
+    }
+
+    // Прогиб под весом собаки: у основания почти нет, у края 5 пикселей
+    function getWeightBend() {
+      return 5 * clamp01((dog.x - DOG_LAND_X) / (DOG_EDGE_X - DOG_LAND_X));
+    }
+
+    function kickGrass() {
+      spawnParticle(dog.x - 1, getGroundY(dog.x) - 1, -0.3 - Math.random() * 0.3,
+        -0.2 - Math.random() * 0.3, 14, PALETTE.GRASS_DARK, 'bubble');
+    }
+
+    function updateLogic() {
+      globalFrame++;
+      stateTimer++;
+      const t = stateTimer;
+
+      switch (currentState) {
+        case STATES.RUN:
+          dog.x += RUN_SPEED;
+          if (t % 9 === 0) kickGrass();
+          if (dog.x >= DOG_STOP_X - 7) goTo(STATES.SKID);
+          break;
+
+        case STATES.SKID:
+          dog.x += (DOG_STOP_X - dog.x) * 0.08;
+          if (t % 4 === 0 && t < 24) {
+            spawnParticle(dog.x + 14, getGroundY(dog.x + 14) - 1, 0.2 + Math.random() * 0.3,
+              -0.2 - Math.random() * 0.2, 16, PALETTE.GRASS_DARK, 'bubble');
+          }
+          if (t > SKID_END) goTo(STATES.SPOT);
+          break;
+
+        case STATES.SPOT:
+          if (t > SPOT_END) goTo(STATES.THINK);
+          break;
+
+        case STATES.THINK:
+          if (t > THINK_END) startBackup();
+          break;
+
+        case STATES.BACKUP: {
+          const k = clamp01(t / BACKUP_WALK);
+          dog.x = dog.fromX + (DOG_DASH_X - dog.fromX) * smooth(k);
+          if (t > BACKUP_END) goTo(STATES.DASH);
+          break;
+        }
+
+        case STATES.DASH:
+          dog.x += DASH_SPEED;
+          if (t % 3 === 0) kickGrass();
+          if (dog.x >= DOG_JUMP_X) {
+            dog.fromX = dog.x;
+            goTo(STATES.JUMP);
+          }
+          break;
+
+        case STATES.JUMP: {
+          const k = clamp01(t / JUMP_FLIGHT);
+          dog.x = dog.fromX + (DOG_LAND_X - dog.fromX) * k;
+          if (k === 1) {
+            board.speed = 1.3; // толчок от приземления
+            goTo(STATES.SLIDE);
+          }
+          break;
+        }
+
+        case STATES.SLIDE:
+          // Скорость прыжка плавно гаснет у самого края
+          dog.x += (DOG_EDGE_X - dog.x) * 0.045;
+          updateBoardSpring(getWeightBend(), 0.07, 0.08);
+          if (t < 30 && t % 4 === 0) {
+            spawnParticle(dog.x + 2, getBoardY(dog.x + 2) - 1, -0.3, -0.3 - Math.random() * 0.2,
+              12, PALETTE.TRAIL);
+          }
+          if (t > SLIDE_END) goTo(STATES.CLOSEUP);
+          break;
+
+        case STATES.CLOSEUP:
+          if (t > CLOSEUP_END) goTo(STATES.HORROR);
+          break;
+
+        case STATES.HORROR:
+          updateBoardSpring(getWeightBend(), 0.07, 0.12);
+          if (t > HORROR_END) goTo(STATES.RETREAT);
+          break;
+
+        case STATES.RETREAT: {
+          // Каждое качание сильнее предыдущего
+          const power = 0.3 + 5.7 * (t / RETREAT_END);
+          board.bend = 5 + Math.sin(t * 0.27) * power;
+          if (t <= RETREAT_STEP) dog.x -= 0.17;
+          else if (t <= RETREAT_SLIP) dog.x += 0.14;
+          if (t > RETREAT_SLIP && t % 9 === 0) {
+            spawnParticle(dog.x + 14, getBoardY(dog.x + 8) - 14, 0.3 + Math.random() * 0.3, -0.5,
+              16, PALETTE.FOAM, 'drop');
+          }
+          for (const d of ducks) d.rock = 0.6 * t / RETREAT_END;
+          if (t >= RETREAT_END) {
+            board.speed = board.bend; // откуда начинать последний прогиб
+            goTo(STATES.SINK);
+          }
+          break;
+        }
+
+        case STATES.SINK: {
+          const k = clamp01(t / SINK_DOWN);
+          board.bend = board.speed + (BEND_MAX - board.speed) * (1 - (1 - k) * (1 - k));
+          dog.x += (DOG_SINK_X - dog.x) * 0.2;
+          if (t === SINK_DOWN) {
+            // Край доски шлёпает по воде, волна качает уток
+            splash(BOARD_TIP, 74, 14, 1);
+            for (const d of ducks) d.rock = 1;
+          }
+          if (t > SINK_END) {
+            board.speed = 0;
+            goTo(STATES.FLIGHT);
+          }
+          break;
+        }
+
+        case STATES.FLIGHT:
+          updateBoardSpring(0, 0.18, 0.05);
+          if (t === 3) splash(BOARD_TIP - 2, 74, 12, 1.2);
+          if (t > 6 && t < 46 && t % 4 === 0) {
+            const pos = getFlightPos(t - 5);
+            spawnParticle(pos.x, pos.y + 4, 0, 0.05, 20, PALETTE.CLOUD, t < 28 ? 'bubble' : 'dot');
+          }
+          if (t >= FLIGHT_END) goTo(STATES.AFTERMATH);
+          break;
+
+        case STATES.AFTERMATH:
+          updateBoardSpring(0, 0.18, 0.05);
+          if (t > AFTER_END) goTo(STATES.IRIS_OUT);
+          break;
+
+        case STATES.IRIS_OUT:
+          if (t > IRIS_END) {
+            resetScene();
+            return;
+          }
+          break;
+      }
+
+      updateCamera();
+      updateDucks();
+      updateParticles();
+      for (const r of rings) r.age++;
+      while (rings.length && rings[0].age > 40) rings.shift();
+    }
+
+    function startBackup() {
+      dog.fromX = dog.x;
+      goTo(STATES.BACKUP);
+    }
+
+    // Клик пропускает раздумья: собака сразу отходит для разбега
+    window.addEventListener('click', () => {
+      if (dog.x >= DOG_DASH_X && currentState <= STATES.THINK) startBackup();
     });
 
-    function triggerJump() {
-      state = STATES.JUMP_IN;
-      stateTimer = 0;
-      
-      const targetX = BOARD_X - 4;
-      const dx = targetX - dog.x;
-
-      dog.vx = dx / 18;
-      dog.vy = -3.2;
+    // Высота подскока: большой прыжок и маленький второй
+    function getHop(t) {
+      if (t <= 0) return 0;
+      if (t < HOP_TIME) return Math.sin(t / HOP_TIME * Math.PI) * 7;
+      if (t < HOP_TIME + HOP_AGAIN) return Math.sin((t - HOP_TIME) / HOP_AGAIN * Math.PI) * 2;
+      return 0;
     }
 
-    function triggerDuckHop() {
+    function updateDucks() {
       ducks.forEach((d, i) => {
-        d.hopVy = -1.8 - (i * 0.2);
+        d.rock *= 0.985;
+        d.hop = d.hat = 0;
+        if (currentState !== STATES.FLIGHT) return;
+        // Волна доходит до уток по очереди; шапки на спуске отстают от голов
+        const t = stateTimer - 3 - i * 4;
+        d.hop = getHop(t);
+        d.hat = Math.min(3, Math.max(0, getHop(t - 3) - d.hop));
+        if (t === HOP_TIME) splash(d.x, d.y - 2, 4, 0.6);
       });
     }
 
-    function spawnPoolSplash(x, y) {
-      for (let i = 0; i < 18; i++) {
-        const vx = (Math.random() - 0.5) * 2.8;
-        const vy = -1.2 - Math.random() * 2.0;
-        const color = (Math.random() > 0.3) ? PALETTE.WATER_LIGHT : PALETTE.CLOUD_WHITE;
-        spawnParticle(x + (Math.random() - 0.5) * 8, y, vx, vy, color, 15 + Math.random() * 10);
-      }
+    // Полёт: резкий старт и замедление наверху
+    function getFlightPos(t) {
+      const k = clamp01(t / FLIGHT_END);
+      const rise = 1 - Math.pow(1 - k, 3);
+      return { x: DOG_SINK_X + 9 + 8 * k, y: 63 - 54 * rise };
     }
 
-    // --- UPDATE LOOP ---
-    function update() {
-      stateTimer++;
-
-      switch (state) {
-        case STATES.APPROACH:
-          dog.x += 0.45;
-          dog.animTimer++;
-          
-          dog.y = getTerrainY(dog.x);
-          dog.bounceY = -Math.abs(Math.sin(dog.animTimer * 0.3)) * 3;
-
-          if (dog.animTimer % 6 === 0) {
-            dog.frame = (dog.frame + 1) % 4;
-            spawnParticle(dog.x + 12, dog.y + 12, -0.2, -0.1, PALETTE.GRASS_LIGHT, 10);
-          }
-
-          if (dog.x >= POOL_X - 6) {
-            dog.x = POOL_X - 6;
-            state = STATES.OBSERVE;
-            stateTimer = 0;
-            dog.bounceY = 0;
-          }
-          break;
-
-        case STATES.OBSERVE:
-          dog.tailWag++;
-          dog.y = getTerrainY(dog.x);
-          if (stateTimer > 25) {
-            triggerJump();
-          }
-          break;
-
-        case STATES.JUMP_IN:
-          dog.x += dog.vx;
-          dog.y += dog.vy;
-          dog.vy += 0.32;
-
-          if (dog.y >= BOARD_Y - 9) {
-            dog.y = BOARD_Y - 9;
-            dog.vx = 0;
-            dog.vy = 0;
-            state = STATES.CREEPING;
-            stateTimer = 0;
-            screenShake = 3;
-
-            spawnPoolSplash(BOARD_X + 4, BOARD_Y + 2);
-            triggerDuckHop();
-          }
-          break;
-
-        case STATES.CREEPING:
-          dog.x += 0.12;
-          dog.animTimer++;
-          springCompress = Math.sin(stateTimer * 0.15) * 1.2 + 1.0;
-
-          if (dog.x >= BOARD_X + 4) {
-            dog.x = BOARD_X + 4;
-            state = STATES.POUNCE_PREP;
-            stateTimer = 0;
-          }
-          break;
-
-        case STATES.POUNCE_PREP:
-          // ~4 SECONDS OF TENSION: High rump, lowered snout watching ducks
-          dog.tailWag += 3; // Rapid tail wiggling
-          dog.wobble = (Math.random() - 0.5) * 0.6; // Tremor/vibration
-          springCompress = 2.5 + Math.sin(stateTimer * 0.08) * 1.0; // Flexed board
-
-          if (stateTimer > 240) { // 4 seconds @ 60fps
-            state = STATES.FLY_UP;
-            stateTimer = 0;
-            springCompress = 0;
-            dog.wobble = 0;
-            dog.vx = 0.2;
-            dog.vy = -1.85; // Slow floaty launch upward
-            screenShake = 4;
-            spawnPoolSplash(BOARD_X + 8, BOARD_Y + 2);
-          }
-          break;
-
-        case STATES.FLY_UP:
-          dog.x += dog.vx;
-          dog.y += dog.vy;
-          dog.vy -= 0.002; // Extended slow float up into sky
-
-          if (stateTimer % 8 === 0) {
-            dog.flipFrame = (dog.flipFrame + 1) % 4; // Continuous 360 rotation
-          }
-
-          if (stateTimer % 3 === 0) {
-            spawnParticle(dog.x + 8, dog.y + 16, -0.1, 0.4, PALETTE.CLOUD_WHITE, 18);
-          }
-
-          if (dog.y < -45) {
-            state = STATES.RESET;
-            stateTimer = 0;
-          }
-          break;
-
-        case STATES.RESET:
-          if (stateTimer > 25) {
-            resetScene();
-          }
-          break;
-      }
-
-      // Ducks Hop & Float Logic
-      ducks.forEach(d => {
-        if (d.hopVy !== 0 || d.hopY < 0) {
-          d.hopY += d.hopVy;
-          d.hopVy += 0.2;
-          if (d.hopY >= 0) {
-            d.hopY = 0;
-            d.hopVy = 0;
-          }
-        }
-        d.y = (POOL_Y + 10) + d.hopY + Math.sin(stateTimer * 0.06 + d.bobOffset) * 0.8;
-      });
-
-      // Update particles
-      for (let p of particles) {
-        if (p.active) {
-          p.x += p.vx;
-          p.y += p.vy;
-          p.life--;
-          if (p.life <= 0) p.active = false;
-        }
-      }
-
-      if (screenShake > 0) screenShake *= 0.8;
-      if (screenShake < 0.1) screenShake = 0;
-    }
-
-    // --- DRAWING HELPERS ---
+    // --- БАЗОВОЕ РИСОВАНИЕ ---
     function drawPixel(x, y, color) {
       ctx.fillStyle = color;
       ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
@@ -353,234 +533,961 @@
       ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
     }
 
-    function renderBackground() {
-      // Clear Full Canvas Every Frame (Prevents Tail Artifacts)
-      drawRect(0, 0, LOGICAL_W, LOGICAL_H, PALETTE.SKY_TOP);
+    // Поворот на четверть оборота без сглаживания: прямоугольники остаются прямоугольниками
+    function rotatedRect(cx, cy, quarter) {
+      const ox = Math.floor(cx);
+      const oy = Math.floor(cy);
+      return function (x, y, w, h, color) {
+        if (quarter === 1) drawRect(ox - y - h, oy + x, h, w, color);
+        else if (quarter === 2) drawRect(ox - x - w, oy - y - h, w, h, color);
+        else if (quarter === 3) drawRect(ox + y, oy - x - w, h, w, color);
+        else drawRect(ox + x, oy + y, w, h, color);
+      };
+    }
 
-      // Sky
-      drawRect(0, 40, 128, 18, PALETTE.SKY_BOT);
-      drawRect(105, 8, 12, 12, PALETTE.SUN);
-
-      // Palm Tree
-      drawRect(12, 28, 3, 30, PALETTE.PALM_TRUNK);
-      drawRect(3, 20, 20, 4, PALETTE.PALM_LEAF);
-      drawRect(6, 17, 14, 10, PALETTE.PALM_DARK);
-
-      // Uneven Grass Terrain
-      for (let x = 0; x < POOL_X; x++) {
-        let surfaceY = getTerrainY(x);
-        drawRect(x, surfaceY, 1, 96 - surfaceY, PALETTE.GRASS_LIGHT);
-        drawRect(x, surfaceY + 10, 1, 96 - surfaceY - 10, PALETTE.GRASS_DARK);
+    function drawEllipse(cx, cy, rx, ry, color) {
+      for (let dy = -ry; dy <= ry; dy++) {
+        const half = Math.round(rx * Math.sqrt(1 - (dy * dy) / (ry * ry + 0.5)));
+        drawRect(cx - half, cy + dy, half * 2 + 1, 1, color);
       }
     }
 
-    function renderPool() {
-      drawRect(POOL_X, POOL_Y, POOL_W, POOL_H, PALETTE.POOL_RIM);
-      drawRect(POOL_X + 2, POOL_Y + 2, POOL_W - 4, POOL_H - 4, PALETTE.POOL_INNER);
-      drawRect(POOL_X + 4, POOL_Y + 4, POOL_W - 8, POOL_H - 8, PALETTE.WATER_LIGHT);
+    // --- ФОН ---
+    function drawPalmTree(px, py) {
+      drawRect(px, py + 12, 3, 14, PALETTE.PALM_TRUNK);
+      drawRect(px + 1, py + 4, 3, 9, PALETTE.PALM_TRUNK);
+      drawRect(px + 2, py, 3, 5, PALETTE.PALM_TRUNK);
+      drawPixel(px, py + 14, PALETTE.PALM_DARK_TRUNK);
+      drawPixel(px + 1, py + 10, PALETTE.PALM_DARK_TRUNK);
+      drawPixel(px + 2, py + 6, PALETTE.PALM_DARK_TRUNK);
+      drawPixel(px + 3, py + 2, PALETTE.PALM_DARK_TRUNK);
 
-      drawRect(POOL_X + 12, POOL_Y + 12, 12, 1, PALETTE.WATER_DEEP);
-      drawRect(POOL_X + 32, POOL_Y + 18, 16, 1, PALETTE.WATER_DEEP);
-
-      // Springboard
-      const bY = BOARD_Y + Math.floor(springCompress);
-      drawRect(BOARD_X - 4, POOL_Y, 3, POOL_H - 6, PALETTE.BOARD_DARK);
-      drawRect(BOARD_X - 4, bY, 20, 3, PALETTE.BOARD_WOOD);
-      drawRect(BOARD_X - 4, bY + 3, 20, 1, PALETTE.BOARD_DARK);
+      drawRect(px - 6, py - 4, 16, 2, PALETTE.PALM_LEAF);
+      drawRect(px - 10, py - 2, 22, 2, PALETTE.PALM_LEAF);
+      drawRect(px - 12, py, 5, 2, PALETTE.PALM_LIGHT_LEAF);
+      drawRect(px - 14, py + 2, 4, 2, PALETTE.PALM_LEAF);
+      drawRect(px - 15, py + 4, 2, 3, PALETTE.PALM_LEAF);
+      drawRect(px + 8, py, 5, 2, PALETTE.PALM_LIGHT_LEAF);
+      drawRect(px + 11, py + 2, 4, 2, PALETTE.PALM_LEAF);
+      drawRect(px + 14, py + 4, 2, 3, PALETTE.PALM_LEAF);
+      drawRect(px - 2, py - 6, 6, 3, PALETTE.PALM_LIGHT_LEAF);
     }
 
-    function renderDucks() {
-      ducks.forEach(d => {
-        const dx = Math.floor(d.x);
-        const dy = Math.floor(d.y);
+    // Небо и холмы: рисуются в координатах экрана, холмы едут медленнее земли
+    function drawBackdrop() {
+      drawRect(0, 0, LOGICAL_W, 40, PALETTE.SKY);
 
-        drawRect(dx, dy, 7, 4, PALETTE.DUCK_YELLOW);
-        drawRect(dx + 5, dy - 2, 3, 3, PALETTE.DUCK_YELLOW);
-        drawRect(dx + 8, dy - 1, 2, 1, PALETTE.DUCK_ORANGE);
-        drawPixel(dx + 6, dy - 1, '#000000');
+      // Облака не заходят на траекторию полёта: белая собака на белом потерялась бы
+      const cloudX1 = Math.floor(2 + globalFrame * 0.05);
+      drawRect(cloudX1, 6, 20, 4, PALETTE.CLOUD);
+      drawRect(cloudX1 + 4, 4, 12, 2, PALETTE.CLOUD);
+      const cloudX2 = Math.floor(106 + globalFrame * 0.03);
+      drawRect(cloudX2, 9, 16, 3, PALETTE.CLOUD);
+      drawRect(cloudX2 + 5, 7, 7, 2, PALETTE.CLOUD);
 
-        if (d.hopY < 0) {
-          drawRect(dx + 2, dy - 3, 3, 2, PALETTE.DUCK_YELLOW);
+      drawRect(0, 38, LOGICAL_W, 34, PALETTE.MEADOW);
+      for (let x = 0; x < LOGICAL_W; x++) {
+        const far = Math.floor(30 + Math.sin((x + camera * 0.2) * 0.04) * 4);
+        const near = Math.floor(36 + Math.cos((x + camera * 0.4) * 0.06) * 4);
+        drawRect(x, far, 1, 12, PALETTE.HILL_DISTANT);
+        drawRect(x, near, 1, 12, PALETTE.HILL_MID);
+      }
+    }
+
+    // Всё, что стоит на земле: в координатах мира, рисуется только видимая часть
+    function drawEnvironment() {
+      const left = Math.round(camera);
+      const right = left + LOGICAL_W;
+
+      // Полоса земли, на которой стоят деревья и дом
+      for (let x = left; x < right; x++) {
+        const top = Math.round(46 + Math.sin(x * 0.09) * 1.2);
+        const bottom = Math.round(52 + Math.sin(x * 0.13 + 1) * 1.3);
+        drawRect(x, top, 1, bottom - top, PALETTE.EARTH);
+        drawPixel(x, bottom - 1, PALETTE.EARTH_DARK);
+      }
+
+      drawBush(-32, 48);
+      drawBush(76, 48); // между домом и стеной, левее траектории полёта
+      drawOlive(-66, 47);
+      drawOlive(-14, 48);
+      drawPalmTree(-42, 22);
+      drawHouse();
+      drawPalmTree(38, 22);
+      drawPalmTree(112, 21);
+      drawPatioWall();
+
+      // Ровный газон с редкими травинками
+      for (let x = left; x < right; x++) {
+        const surfaceY = getGroundY(x);
+        drawRect(x, surfaceY + 2, 1, LOGICAL_H - surfaceY - 2, PALETTE.LAWN);
+        drawPixel(x, surfaceY, PALETTE.GRASS_TOP);
+        drawPixel(x, surfaceY + 1, x % 3 === 0 ? PALETTE.GRASS_DARK : PALETTE.GRASS_TOP);
+        if (Math.abs(x * 11) % 17 < 4) drawPixel(x, surfaceY - 1, PALETTE.GRASS_TOP);
+      }
+      for (const [x, y] of [[-74, 80], [-60, 90], [-46, 77], [-34, 86], [-20, 79], [-8, 91], [4, 78], [40, 76], [26, 80], [44, 86], [38, 93], [3, 92]]) {
+        drawPixel(x, y, PALETTE.LAWN_TUFT);
+        drawPixel(x + 2, y, PALETTE.LAWN_TUFT);
+        drawPixel(x + 1, y + 1, PALETTE.LAWN_TUFT);
+      }
+
+      drawVase(14, 96, BIG_VASE, false);
+      drawVase(32, 94, SMALL_VASE, true);
+    }
+
+    // Округлый куст из двух комьев, низ срезан по земле
+    function drawBush(x, baseY) {
+      drawEllipse(x + 3, baseY - 4, 4, 3, PALETTE.BUSH_DARK);
+      drawEllipse(x - 2, baseY - 5, 5, 4, PALETTE.BUSH_DARK);
+      drawEllipse(x + 3, baseY - 5, 3, 2, PALETTE.BUSH);
+      drawEllipse(x - 2, baseY - 6, 4, 3, PALETTE.BUSH);
+      drawRect(x - 6, baseY - 1, 14, 1, PALETTE.BUSH_DARK);
+      drawRect(x - 4, baseY - 8, 3, 1, PALETTE.BUSH_LIGHT);
+      drawRect(x - 1, baseY - 6, 2, 1, PALETTE.BUSH_LIGHT);
+      drawRect(x + 3, baseY - 6, 2, 1, PALETTE.BUSH_LIGHT);
+    }
+
+    // Олива: кривой ствол и серебристая крона
+    function drawOlive(x, baseY) {
+      drawRect(x, baseY - 9, 3, 9, PALETTE.PALM_TRUNK);
+      drawRect(x - 1, baseY - 2, 5, 2, PALETTE.PALM_TRUNK);
+      drawRect(x + 2, baseY - 11, 2, 4, PALETTE.PALM_DARK_TRUNK);
+      drawEllipse(x + 1, baseY - 15, 11, 6, PALETTE.OLIVE_DARK);
+      drawEllipse(x, baseY - 17, 9, 5, PALETTE.OLIVE);
+      drawEllipse(x - 2, baseY - 19, 5, 2, PALETTE.OLIVE_LIGHT);
+      for (const [dx, dy] of [[4, -18], [-6, -15], [1, -14], [7, -15]]) {
+        drawRect(x + dx, baseY + dy, 2, 1, PALETTE.OLIVE_LIGHT);
+      }
+    }
+
+    // Андалузская финка: двухэтажный дом и длинное крыло с арочной галереей.
+    // Сиеста: от жары все ставни закрыты наглухо
+    function drawHouse() {
+      // Крыло
+      drawRect(60, 23, 4, 6, PALETTE.HOUSE_WALL);
+      drawRect(60, 23, 1, 6, PALETTE.HOUSE_SHADOW);
+      drawRect(59, 22, 6, 1, PALETTE.ROOF_DARK);
+      drawRect(28, 31, 41, 15, PALETTE.HOUSE_WALL);
+      drawRoof(28, 28, 43, 3);
+      drawGallery();
+      drawShutters(32, 35, 3, 6);
+
+      // Двухэтажная часть
+      drawRect(3, 20, 26, 26, PALETTE.HOUSE_WALL);
+      drawRect(3, 20, 2, 26, PALETTE.HOUSE_SHADOW);
+      drawRoof(1, 16, 30, 4);
+      drawShutters(9, 23, 3, 7);
+      drawShutters(20, 23, 3, 7);
+      drawShutters(9, 35, 3, 7);
+      drawRect(19, 36, 6, 10, PALETTE.PALM_TRUNK);
+      drawRect(20, 35, 4, 1, PALETTE.PALM_TRUNK);
+      drawRect(22, 35, 1, 11, PALETTE.PALM_DARK_TRUNK);
+    }
+
+    // Крытая галерея: в глубине стена в тени, спереди белые колонны и арки
+    function drawGallery() {
+      drawRect(43, 34, 23, 12, PALETTE.ARCH);
+      drawRect(43, 34, 23, 3, PALETTE.ARCH_DARK); // тень под потолком
+      drawRect(43, 37, 1, 7, PALETTE.ARCH_DARK);
+      drawRect(43, 44, 23, 2, PALETTE.TILE);
+      drawShutters(53, 38, 3, 5);
+      // Горшок с геранью в тени
+      drawRect(61, 42, 3, 3, PALETTE.ROOF);
+      drawRect(60, 40, 5, 2, PALETTE.PALM_LEAF);
+      drawPixel(61, 39, PALETTE.GERANIUM);
+      drawPixel(63, 40, PALETTE.GERANIUM);
+
+      for (const x of [43, 51, 59]) {
+        // Углы над проёмом скругляют его в арку
+        drawRect(x, 34, 2, 1, PALETTE.HOUSE_WALL);
+        drawRect(x + 5, 34, 2, 1, PALETTE.HOUSE_WALL);
+        drawPixel(x, 35, PALETTE.HOUSE_WALL);
+        drawPixel(x + 6, 35, PALETTE.HOUSE_WALL);
+      }
+      for (const x of [50, 58]) {
+        drawRect(x, 34, 1, 12, PALETTE.CERAMIC);
+        drawRect(x - 1, 36, 3, 1, PALETTE.CERAMIC); // капитель
+        drawRect(x - 1, 45, 3, 1, PALETTE.CERAMIC); // основание
+      }
+    }
+
+    // Черепичная крыша, сужается кверху; внизу тень от карниза
+    function drawRoof(x, y, w, h) {
+      for (let i = 0; i < h; i++) {
+        const inset = h - 1 - i;
+        drawRect(x + inset, y + i, w - inset * 2, 1, i === h - 1 ? PALETTE.ROOF_DARK : PALETTE.ROOF);
+      }
+    }
+
+    // Закрытые ставни: планки и щель между створками
+    function drawShutters(x, y, w, h) {
+      drawRect(x, y, w, h, PALETTE.SHUTTER);
+      for (let i = 1; i < h; i += 2) drawRect(x, y + i, w, 1, PALETTE.SHUTTER_SLAT);
+      drawRect(x + Math.floor(w / 2), y, 1, h, PALETTE.SHUTTER_DARK);
+    }
+
+    // Стена патио за бассейном. Начинается правее доски, чтобы белая собака не терялась на белом
+    function drawPatioWall() {
+      drawRect(98, 46, 30, 22, PALETTE.HOUSE_WALL);
+      drawRect(98, 46, 1, 22, PALETTE.HOUSE_SHADOW);
+      drawRect(97, 44, 31, 2, PALETTE.ROOF);
+      drawRect(97, 45, 31, 1, PALETTE.ROOF_DARK);
+      // Арка с синей дверью
+      drawRect(101, 52, 8, 15, PALETTE.AZULEJO_DARK);
+      drawRect(102, 50, 6, 2, PALETTE.AZULEJO_DARK);
+      drawRect(102, 52, 6, 15, PALETTE.AZULEJO);
+      drawRect(103, 51, 4, 1, PALETTE.AZULEJO);
+      drawRect(105, 52, 1, 15, PALETTE.AZULEJO_DARK);
+      drawVase(119, 67, BIG_VASE, true);
+    }
+
+    // Половина ширины вазы по строкам, сверху вниз
+    const BIG_VASE = [5, 5, 3, 3, 4, 6, 7, 8, 8, 8, 8, 7, 7, 6, 5, 4, 3, 4];
+    const SMALL_VASE = [3, 2, 2, 4, 5, 5, 5, 4, 3, 2, 3];
+
+    // dark меняет местами белый и синий: такая ваза видна на светлой стене
+    function drawVase(cx, baseY, profile, dark) {
+      const base = dark ? PALETTE.AZULEJO : PALETTE.CERAMIC;
+      const paint = dark ? PALETTE.CERAMIC : PALETTE.AZULEJO;
+      const shade = dark ? PALETTE.AZULEJO_DARK : PALETTE.CERAMIC_SHADE;
+      const n = profile.length;
+      const top = baseY - n;
+      const lip = profile[0];
+
+      // Герань
+      drawRect(cx - lip, top - 3, lip * 2 + 1, 3, PALETTE.PALM_LEAF);
+      drawRect(cx - lip - 1, top - 2, 2, 3, PALETTE.PALM_LIGHT_LEAF);
+      drawRect(cx + lip, top - 1, 2, 2, PALETTE.PALM_LEAF);
+      for (let i = -lip; i < lip; i += 3) {
+        drawRect(cx + i, top - 4 - (Math.abs(i) % 2), 2, 2, PALETTE.GERANIUM);
+      }
+      drawRect(cx + 1, top - 2, 2, 1, PALETTE.GERANIUM);
+
+      profile.forEach((half, i) => {
+        const y = top + i;
+        drawRect(cx - half, y, half * 2 + 1, 1, base);
+        drawRect(cx + half - 1, y, 2, 1, shade);
+        const band = i === 0 || i === n - 1 || i === Math.floor(n * 0.28) || i === Math.floor(n * 0.75);
+        if (band) {
+          drawRect(cx - half, y, half * 2 + 1, 1, paint);
+        } else if (i > n * 0.28 && i < n * 0.75) {
+          // Ромбы на боках вазы
+          const row = Math.abs(i - Math.round(n * 0.5));
+          for (let dx = -half; dx < half; dx++) {
+            if (((dx + 60) % 6 + 6) % 6 === row || ((60 - dx) % 6 + 6) % 6 === row) drawPixel(cx + dx, y, paint);
+          }
         }
       });
     }
 
-    // --- JACK RUSSELL SPRITE RENDERING ---
-    function renderDog() {
-      const dx = Math.floor(dog.x);
-      const dy = Math.floor(dog.y + dog.bounceY + dog.wobble);
+    function drawPool() {
+      // Плитка вокруг воды
+      for (let y = POOL_TOP - 3; y < POOL_BOTTOM + 3; y++) {
+        const left = getPoolLeft(y) - 5;
+        drawRect(left, y, LOGICAL_W - left, 1, PALETTE.TILE);
+        if ((y - POOL_TOP) % 5 === 0) drawRect(left, y, 5, 1, PALETTE.TILE_SEAM);
+      }
+      for (let x = 62; x < LOGICAL_W; x += 8) drawRect(x, POOL_TOP - 3, 1, 3, PALETTE.TILE_SEAM);
+      for (let x = 54; x < LOGICAL_W; x += 8) drawRect(x, POOL_BOTTOM, 1, 3, PALETTE.TILE_SEAM);
+      drawRect(getPoolLeft(POOL_BOTTOM + 2) - 5, POOL_BOTTOM + 2, LOGICAL_W, 1, PALETTE.TILE_SEAM);
 
-      if (state === STATES.APPROACH) {
-        drawRect(dx + 2, dy + 13, 15, 2, PALETTE.SHADOW);
+      for (let y = POOL_TOP; y < POOL_BOTTOM; y++) {
+        const left = getPoolLeft(y);
+        drawRect(left, y, LOGICAL_W - left, 1, y < POOL_TOP + 2 ? PALETTE.POOL_WALL : PALETTE.WATER);
+        drawPixel(left, y, PALETTE.POOL_WALL);
+      }
 
-        drawRect(dx + 4, dy + 5, 12, 5, PALETTE.DOG_WHITE);
-        drawRect(dx + 6, dy + 5, 4, 4, PALETTE.DOG_BROWN);
+      // Тень доски и редкие спокойные блики
+      drawRect(60, 77, 27, 2, PALETTE.WATER_DEEP);
+      const drift = Math.floor(Math.sin(globalFrame * 0.03) * 2);
+      const glints = [[66, 74, 6], [82, 84, 8], [63, 83, 5], [100, 74, 5], [74, 81, 5], [120, 81, 5]];
+      for (const [x, y, w] of glints) drawRect(x + drift, y, w, 1, PALETTE.WATER_LIGHT);
 
-        const rumpOffset = (Math.floor(dog.animTimer / 3) % 2 === 0) ? -1 : 1;
-        drawRect(dx + 2, dy + 4 + rumpOffset, 3, 5, PALETTE.DOG_WHITE);
+      drawRings();
+    }
 
-        drawRect(dx - 1, dy + 1 + rumpOffset, 2, 4, PALETTE.DOG_WHITE);
-        drawPixel(dx - 1, dy + rumpOffset, PALETTE.DOG_BROWN);
-
-        drawRect(dx + 14, dy + 5, 1, 4, PALETTE.DOG_COLLAR);
-
-        drawRect(dx + 15, dy + 4, 5, 5, PALETTE.DOG_WHITE);
-        drawRect(dx + 16, dy + 2, 3, 2, PALETTE.DOG_BROWN);
-        drawRect(dx + 17, dy + 4, 3, 3, PALETTE.DOG_BROWN);
-        drawPixel(dx + 18, dy + 5, '#000');
-        drawRect(dx + 20, dy + 6, 3, 2, PALETTE.DOG_NOSE);
-
-        if (dog.frame % 2 === 0) {
-          drawRect(dx + 5, dy + 10, 2, 4, PALETTE.DOG_WHITE);
-          drawRect(dx + 12, dy + 10, 2, 4, PALETTE.DOG_WHITE);
-        } else {
-          drawRect(dx + 7, dy + 10, 2, 4, PALETTE.DOG_WHITE);
-          drawRect(dx + 10, dy + 10, 2, 4, PALETTE.DOG_WHITE);
-        }
-
-      } else if (state === STATES.OBSERVE) {
-        drawRect(dx, dy + 8, 16, 4, PALETTE.DOG_WHITE);
-        drawRect(dx + 4, dy + 8, 5, 3, PALETTE.DOG_BROWN);
-
-        drawRect(dx + 13, dy + 2, 5, 5, PALETTE.DOG_WHITE);
-        drawRect(dx + 13, dy, 3, 2, PALETTE.DOG_BROWN);
-        drawRect(dx + 15, dy + 2, 3, 3, PALETTE.DOG_BROWN);
-        drawPixel(dx + 16, dy + 3, '#000');
-        drawRect(dx + 18, dy + 4, 3, 2, PALETTE.DOG_NOSE);
-        drawRect(dx + 12, dy + 5, 1, 4, PALETTE.DOG_COLLAR);
-
-        const wag = (Math.floor(dog.tailWag / 4) % 2 === 0) ? 0 : -2;
-        drawRect(dx - 2, dy + 5 + wag, 3, 2, PALETTE.DOG_WHITE);
-
-      } else if (state === STATES.JUMP_IN) {
-        drawRect(dx, dy, 15, 6, PALETTE.DOG_WHITE);
-        drawRect(dx + 3, dy, 4, 4, PALETTE.DOG_BROWN);
-        drawRect(dx + 13, dy - 2, 5, 5, PALETTE.DOG_WHITE);
-        drawRect(dx + 14, dy - 3, 3, 2, PALETTE.DOG_BROWN);
-        drawRect(dx + 17, dy + 1, 2, 2, PALETTE.DOG_NOSE);
-
-        drawRect(dx - 2, dy + 4, 3, 2, PALETTE.DOG_WHITE);
-        drawRect(dx + 13, dy + 4, 3, 2, PALETTE.DOG_WHITE);
-
-      } else if (state === STATES.CREEPING) {
-        drawRect(dx, dy + 3, 15, 4, PALETTE.DOG_WHITE);
-        drawRect(dx + 4, dy + 3, 4, 3, PALETTE.DOG_BROWN);
-        drawRect(dx + 12, dy + 1, 5, 5, PALETTE.DOG_WHITE);
-        drawRect(dx + 13, dy - 1, 3, 2, PALETTE.DOG_BROWN);
-        drawRect(dx + 16, dy + 3, 2, 2, PALETTE.DOG_NOSE);
-
-        drawRect(dx - 1, dy + 7, 2, 2, PALETTE.DOG_WHITE);
-        drawRect(dx + 12, dy + 7, 2, 2, PALETTE.DOG_WHITE);
-
-      } else if (state === STATES.POUNCE_PREP) {
-        // HIGH RUMP / LOW HEAD POUNCE POSE
-        const curY = dy + Math.floor(springCompress);
-
-        // High Hips/Rump
-        drawRect(dx - 1, curY - 1, 5, 6, PALETTE.DOG_WHITE);
-        drawRect(dx + 1, curY - 1, 3, 3, PALETTE.DOG_BROWN);
-
-        // Rapid Wiggling Tail High in Air
-        const tailWiggle = (Math.floor(dog.tailWag / 2) % 2 === 0) ? -1 : 1;
-        drawRect(dx - 3 + tailWiggle, curY - 5, 2, 5, PALETTE.DOG_WHITE);
-        drawPixel(dx - 3 + tailWiggle, curY - 5, PALETTE.DOG_BROWN);
-
-        // Angled Body Slope down
-        drawRect(dx + 3, curY + 2, 8, 5, PALETTE.DOG_WHITE);
-
-        // Low Front Head Angle down watching ducks
-        drawRect(dx + 10, curY + 4, 5, 5, PALETTE.DOG_WHITE);
-        drawRect(dx + 10, curY + 2, 3, 2, PALETTE.DOG_BROWN); // Ear
-        drawRect(dx + 12, curY + 4, 3, 3, PALETTE.DOG_BROWN); // Patch
-        drawPixel(dx + 13, curY + 5, '#000');                 // Eye looking down
-        drawRect(dx + 14, curY + 7, 3, 2, PALETTE.DOG_NOSE);  // Snout down
-
-        // Paws
-        drawRect(dx, curY + 6, 2, 3, PALETTE.DOG_WHITE);
-        drawRect(dx + 10, curY + 7, 2, 2, PALETTE.DOG_WHITE);
-
-      } else if (state === STATES.FLY_UP) {
-        // CONTINUOUS 360-DEGREE SOMERSAULT FLIGHT
-        if (dog.flipFrame === 0) {
-          // Frame 1: Tucked launch
-          drawRect(dx + 4, dy + 5, 6, 10, PALETTE.DOG_WHITE);
-          drawRect(dx + 4, dy + 7, 4, 4, PALETTE.DOG_BROWN);
-          drawRect(dx + 3, dy - 1, 6, 5, PALETTE.DOG_WHITE);
-          drawRect(dx + 5, dy - 4, 3, 2, PALETTE.DOG_NOSE);
-          drawRect(dx + 6, dy + 15, 2, 4, PALETTE.DOG_WHITE);
-        } else if (dog.flipFrame === 1) {
-          // Frame 2: Horizontal Side Roll
-          drawRect(dx + 1, dy + 4, 12, 5, PALETTE.DOG_WHITE);
-          drawRect(dx + 4, dy + 4, 4, 3, PALETTE.DOG_BROWN);
-          drawRect(dx + 12, dy + 3, 4, 5, PALETTE.DOG_WHITE);
-          drawRect(dx + 15, dy + 5, 2, 2, PALETTE.DOG_NOSE);
-          drawRect(dx - 3, dy + 5, 4, 2, PALETTE.DOG_WHITE);
-        } else if (dog.flipFrame === 2) {
-          // Frame 3: Upside-Down Backflip
-          drawRect(dx + 4, dy + 2, 6, 10, PALETTE.DOG_WHITE);
-          drawRect(dx + 4, dy + 4, 4, 4, PALETTE.DOG_BROWN);
-          drawRect(dx + 3, dy + 11, 6, 5, PALETTE.DOG_WHITE);
-          drawRect(dx + 5, dy + 15, 3, 2, PALETTE.DOG_NOSE);
-          drawRect(dx + 6, dy - 3, 2, 5, PALETTE.DOG_WHITE);
-        } else {
-          // Frame 4: Splayed Rocket Ascent
-          drawRect(dx + 4, dy + 5, 6, 12, PALETTE.DOG_WHITE);
-          drawRect(dx + 4, dy + 7, 4, 5, PALETTE.DOG_BROWN);
-          drawRect(dx + 3, dy - 3, 7, 6, PALETTE.DOG_WHITE);
-          drawRect(dx + 5, dy - 6, 3, 2, PALETTE.DOG_NOSE);
-          drawRect(dx + 6, dy + 17, 2, 6, PALETTE.DOG_WHITE);
-          drawRect(dx - 3, dy + 1, 6, 2, PALETTE.DOG_WHITE);
-          drawRect(dx + 11, dy + 1, 6, 2, PALETTE.DOG_WHITE);
+    // Круги на воде от удара доски
+    function drawRings() {
+      for (const r of rings) {
+        const rx = 4 + r.age * 0.7;
+        const ry = rx * 0.32;
+        for (let a = 0; a < Math.PI * 2; a += 0.12) {
+          if (r.age > 22 && Math.floor(a / 0.5) % 2) continue; // к концу круг рвётся и тает
+          const x = Math.floor(r.x + Math.cos(a) * rx);
+          const y = Math.floor(r.y + Math.sin(a) * ry);
+          if (y >= POOL_TOP + 2 && y < POOL_BOTTOM && x > getPoolLeft(y)) drawPixel(x, y, PALETTE.FOAM);
         }
       }
     }
 
-    function renderParticles() {
-      for (let p of particles) {
-        if (p.active) {
-          drawPixel(p.x, p.y, p.color);
+    function drawBoard() {
+      // Опора стоит на бортике
+      drawRect(50, 75, 9, 2, PALETTE.METAL_DARK);
+      drawRect(51, BOARD_Y + 2, 2, 13, PALETTE.METAL);
+      drawRect(56, BOARD_Y + 2, 2, 13, PALETTE.METAL);
+      drawRect(51, BOARD_Y + 7, 7, 1, PALETTE.METAL_DARK);
+
+      for (let x = BOARD_X; x <= BOARD_TIP; x++) {
+        const y = getBoardY(x);
+        const next = getBoardY(x + 1);
+        drawRect(x, y, 1, 1, x > BOARD_TIP - 4 ? PALETTE.BOARD_TIP : PALETTE.BOARD_TOP);
+        // На крутом изгибе боковина толще, чтобы доска не рвалась на ступеньках
+        drawRect(x, y + 1, 1, Math.max(1, Math.abs(next - y)) + 1, PALETTE.BOARD_SIDE);
+      }
+    }
+
+    // --- УТКИ ---
+    // Издалека утки маленькие и без подробностей: собака ещё верит, что они живые
+    function drawFarDuck(x, y) {
+      drawRect(x - 4, y - 4, 1, 2, PALETTE.DUCK);
+      drawRect(x - 3, y - 3, 6, 2, PALETTE.DUCK);
+      drawRect(x - 3, y - 1, 5, 1, PALETTE.DUCK_SHADE);
+      drawRect(x + 1, y - 6, 3, 3, PALETTE.DUCK);
+      drawPixel(x + 4, y - 5, PALETTE.DUCK_BEAK);
+      drawPixel(x + 2, y - 5, PALETTE.DOG_NOSE);
+    }
+
+    // Утка вблизи смотрит влево, на собаку. hat - насколько шапка отлетела от головы
+    function drawToyDuck(x, y, lean, costume, hat) {
+      const m = (dx, dy, w, h, color) => drawRect(x - dx - w + 1, y + dy, w, h, color);
+      const hx = lean;
+      const up = -Math.round(hat);
+
+      if (costume === 'barbie') {
+        // Волосы за головой спускаются на спину
+        m(hx - 2, -7, 3, 5, PALETTE.BARBIE_HAIR_SHADE);
+        m(hx - 1, -8, 5, 4, PALETTE.BARBIE_HAIR);
+      }
+      m(-4, -3, 7, 2, PALETTE.DUCK);
+      m(-5, -4, 2, 2, PALETTE.DUCK);
+      m(-3, -1, 6, 1, PALETTE.DUCK_SHADE);
+      m(-2, -2, 3, 1, PALETTE.DUCK_SHADE);
+      if (costume === 'police') {
+        m(-3, -3, 6, 2, PALETTE.POLICE);
+        m(-2, -2, 2, 1, PALETTE.POLICE_LIGHT);
+        m(1, -2, 1, 1, PALETTE.GOLD);
+      } else if (costume === 'barbie') {
+        m(-3, -3, 6, 2, PALETTE.BARBIE_PINK);
+        m(-3, -1, 6, 1, PALETTE.BARBIE_DARK);
+      }
+
+      m(hx, -7, 4, 4, PALETTE.DUCK);
+      m(hx + 4, -5, 2, 1, costume === 'barbie' ? PALETTE.BARBIE_DARK : PALETTE.DUCK_BEAK);
+      m(hx + 2, -6, 1, 1, PALETTE.DOG_NOSE);
+
+      if (costume === 'king') {
+        m(hx - 1, -8 + up, 5, 1, PALETTE.CROWN_DARK);
+        m(hx - 1, -9 + up, 5, 1, PALETTE.CROWN);
+        for (const i of [-1, 1, 3]) m(hx + i, -10 + up, 1, 1, PALETTE.GEM);
+      } else if (costume === 'police') {
+        m(hx - 1, -9 + up, 6, 2, PALETTE.POLICE);
+        m(hx, -7 + up, 6, 1, PALETTE.DOG_NOSE);
+        m(hx + 3, -8 + up, 1, 1, PALETTE.GOLD);
+      } else {
+        m(hx - 1, -7, 2, 4, PALETTE.BARBIE_HAIR);
+        m(hx + 2, -7, 2, 1, PALETTE.EYESHADOW);
+        m(hx + 2, -4, 1, 1, PALETTE.BARBIE_CHEEK);
+        m(hx - 1, -9 + up, 3, 2, PALETTE.BARBIE_PINK);
+      }
+    }
+
+    function drawDuck(d) {
+      const bob = Math.round(Math.sin(globalFrame * 0.05 + d.phase) * 0.7);
+      if (currentState < STATES.CLOSEUP) {
+        drawFarDuck(d.x, d.y + bob);
+        drawRect(d.x - 4, d.y + bob, 8, 1, PALETTE.FOAM);
+        return;
+      }
+      const wave = Math.sin(globalFrame * 0.2 + d.phase) * d.rock;
+      const hop = Math.round(d.hop);
+      drawRect(d.x - (hop > 1 ? 3 : 5), d.y + bob, hop > 1 ? 7 : 10, 1, PALETTE.FOAM);
+      drawToyDuck(d.x, d.y + bob + Math.round(wave * 1.4) - hop, Math.round(wave * 1.3), d.costume, d.hat);
+    }
+
+    // --- КРУПНЫЙ ПЛАН: УТКИ ГЛАЗАМИ СОБАКИ ---
+    const CLOSEUP_GAP = 72; // расстояние между утками
+
+    // Взгляд задерживается на утке и плавно переходит к следующей
+    function getGazeX(t) {
+      const beat = LOOK_HOLD + LOOK_MOVE;
+      const index = Math.min(2, Math.floor(t / beat));
+      if (index === 2) return 2 * CLOSEUP_GAP;
+      const k = clamp01((t - index * beat - LOOK_HOLD) / LOOK_MOVE);
+      return (index + smooth(k)) * CLOSEUP_GAP;
+    }
+
+    function drawCloseup() {
+      const gaze = Math.round(getGazeX(stateTimer));
+      drawRect(0, 0, LOGICAL_W, LOGICAL_H, PALETTE.WATER);
+      // Блики на воде едут вместе с камерой
+      for (let i = 0; i < 26; i++) {
+        const x = (i * 53) % 300 - 40 - gaze;
+        const y = (i * 29) % 94;
+        drawRect(x, y, 6 + i % 5, 1, i % 3 ? PALETTE.WATER_LIGHT : PALETTE.WATER_DEEP);
+      }
+      ducks.forEach((d, i) => {
+        const x = 64 + i * CLOSEUP_GAP - gaze;
+        if (x > -30 && x < LOGICAL_W + 30) {
+          drawBigDuck(x, Math.round(Math.sin(globalFrame * 0.08 + d.phase)), d.costume);
+        }
+      });
+      // Круглая рамка: мы смотрим глазами собаки
+      const t = stateTimer;
+      drawIris(64, 48, Math.max(0, Math.min(70, t * 7, (CLOSEUP_END - t) * 7)));
+    }
+
+    function drawBigDuck(cx, bob, costume) {
+      const y = 50 + bob; // середина головы
+      const barbie = costume === 'barbie';
+
+      drawEllipse(cx, 86, 29, 5, PALETTE.WATER_DEEP);
+      if (barbie) {
+        drawEllipse(cx, y + 5, 21, 21, PALETTE.BARBIE_HAIR_SHADE);
+        drawEllipse(cx, y + 3, 20, 20, PALETTE.BARBIE_HAIR);
+      }
+
+      // Туловище
+      const cloth = costume === 'police' ? PALETTE.POLICE : barbie ? PALETTE.BARBIE_PINK : PALETTE.DUCK;
+      const clothShade = costume === 'police' ? PALETTE.DOG_NOSE : barbie ? PALETTE.BARBIE_DARK : PALETTE.DUCK_SHADE;
+      drawEllipse(cx, y + 24, 24, 13, clothShade);
+      drawEllipse(cx, y + 22, 23, 12, cloth);
+      if (costume === 'police') {
+        drawRect(cx - 21, y + 15, 7, 2, PALETTE.GOLD);
+        drawRect(cx + 15, y + 15, 7, 2, PALETTE.GOLD);
+        drawRect(cx - 1, y + 14, 3, 13, PALETTE.DOG_NOSE);
+        for (const dy of [18, 23, 28]) drawRect(cx + 5, y + dy, 2, 2, PALETTE.GOLD);
+        drawRect(cx - 13, y + 20, 5, 3, PALETTE.GOLD);
+        drawRect(cx - 12, y + 19, 3, 5, PALETTE.GOLD);
+      } else if (barbie) {
+        for (let i = -9; i <= 9; i += 3) {
+          drawRect(cx + i, y + 17 - Math.floor(Math.abs(i) / 4), 2, 2, PALETTE.CERAMIC);
+        }
+      } else {
+        // Пластиковый шов
+        for (let dy = 14; dy < 34; dy += 2) drawPixel(cx, y + dy, PALETTE.DUCK_SHADE);
+      }
+      drawRect(cx - 18, y + 21, 2, 5, costume === 'police' ? PALETTE.POLICE_LIGHT : PALETTE.DUCK_SHINE);
+
+      // Голова: гладкая, с пластиковым бликом
+      drawEllipse(cx, y + 1, 15, 14, PALETTE.DUCK_SHADE);
+      drawEllipse(cx, y, 15, 13, PALETTE.DUCK);
+      drawRect(cx - 12, y - 4, 2, 5, PALETTE.DUCK_SHINE);
+
+      // Пустой игрушечный взгляд
+      for (const ex of [cx - 9, cx + 5]) {
+        if (barbie) drawRect(ex - 1, y - 7, 6, 3, PALETTE.EYESHADOW);
+        drawRect(ex, y - 5, 4, 6, PALETTE.DOG_NOSE);
+        drawRect(ex, y - 5, 2, 2, PALETTE.CERAMIC);
+      }
+      const beak = barbie ? PALETTE.BARBIE_DARK : PALETTE.DUCK_BEAK;
+      drawEllipse(cx, y + 5, 6, 3, beak);
+      drawRect(cx - 5, y + 5, 11, 1, barbie ? PALETTE.GEM : PALETTE.ROOF_DARK);
+      drawRect(cx - 3, y + 3, 3, 1, barbie ? PALETTE.CERAMIC : PALETTE.DUCK_SHADE);
+
+      if (costume === 'king') {
+        for (let i = 0; i < 6; i++) {
+          for (const px of [-11, 0, 11]) {
+            const w = Math.min(9, i * 2 + 1);
+            drawRect(cx + px - Math.floor(w / 2), y - 24 + i, w, 1, PALETTE.CROWN);
+          }
+        }
+        drawRect(cx - 13, y - 18, 27, 7, PALETTE.CROWN);
+        drawRect(cx - 13, y - 12, 27, 2, PALETTE.CROWN_DARK);
+        for (const px of [-11, 0, 11]) drawRect(cx + px - 1, y - 26, 3, 3, PALETTE.GEM);
+        drawRect(cx - 9, y - 16, 3, 3, PALETTE.EYESHADOW);
+        drawRect(cx - 1, y - 16, 3, 3, PALETTE.GEM);
+        drawRect(cx + 7, y - 16, 3, 3, PALETTE.EYESHADOW);
+        drawRect(cx - 12, y - 18, 1, 5, PALETTE.DUCK_SHINE);
+      } else if (costume === 'police') {
+        drawEllipse(cx, y - 17, 19, 6, PALETTE.POLICE);
+        drawRect(cx - 14, y - 20, 9, 1, PALETTE.POLICE_LIGHT);
+        drawRect(cx - 14, y - 13, 29, 3, PALETTE.DOG_NOSE);
+        drawEllipse(cx, y - 9, 12, 2, PALETTE.DOG_NOSE);
+        drawRect(cx - 7, y - 10, 8, 1, PALETTE.METAL_DARK);
+        drawRect(cx - 2, y - 20, 5, 6, PALETTE.GOLD);
+        drawRect(cx - 3, y - 18, 7, 2, PALETTE.GOLD);
+        drawRect(cx - 1, y - 18, 3, 2, PALETTE.GEM);
+      } else {
+        // Чёлка, ресницы, румяна и бант
+        drawRect(cx - 12, y - 13, 25, 3, PALETTE.BARBIE_HAIR);
+        drawRect(cx - 14, y - 10, 5, 3, PALETTE.BARBIE_HAIR);
+        drawRect(cx + 10, y - 10, 5, 3, PALETTE.BARBIE_HAIR);
+        for (const [lx, dir] of [[cx - 10, -1], [cx + 9, 1]]) {
+          drawPixel(lx, y - 5, PALETTE.DOG_NOSE);
+          drawPixel(lx + dir, y - 6, PALETTE.DOG_NOSE);
+          drawPixel(lx, y - 3, PALETTE.DOG_NOSE);
+          drawPixel(lx + dir, y - 3, PALETTE.DOG_NOSE);
+        }
+        drawRect(cx - 12, y + 3, 4, 3, PALETTE.BARBIE_CHEEK);
+        drawRect(cx + 9, y + 3, 4, 3, PALETTE.BARBIE_CHEEK);
+        for (let i = 0; i < 9; i++) {
+          const h = 3 + Math.floor(i * 0.8);
+          drawRect(cx - 2 - i, y - 18 - Math.floor(h / 2), 1, h, PALETTE.BARBIE_PINK);
+          drawRect(cx + 2 + i, y - 18 - Math.floor(h / 2), 1, h, PALETTE.BARBIE_PINK);
+        }
+        drawRect(cx - 2, y - 20, 5, 5, PALETTE.BARBIE_DARK);
+      }
+
+      // Ватерлиния закрывает низ туловища
+      drawRect(cx - 26, 85, 53, 12, PALETTE.WATER);
+      drawRect(cx - 25, 84, 51, 1, PALETTE.FOAM);
+      drawRect(cx - 18, 88, 37, 1, PALETTE.WATER_LIGHT);
+    }
+
+    // Живая утка из воображения собаки: зелёная голова, белый ошейник, машет крыльями
+    function drawMallard(x, y) {
+      const up = Math.floor(globalFrame / 7) % 2 === 0;
+      const py = y - (up ? 0 : 1);
+      drawRect(x - 7, py, 11, 4, PALETTE.MALLARD_BODY);
+      drawRect(x - 9, py - 1, 3, 2, PALETTE.DOG_NOSE);
+      drawRect(x + 1, py - 1, 4, 5, PALETTE.MALLARD_CHEST);
+      drawRect(x + 2, py - 2, 4, 1, PALETTE.MALLARD_HEAD);
+      drawRect(x + 3, py - 1, 2, 1, PALETTE.BUBBLE);
+      drawRect(x + 3, py - 6, 5, 4, PALETTE.MALLARD_HEAD);
+      drawRect(x + 8, py - 4, 3, 1, PALETTE.DUCK_SHADE);
+      drawPixel(x + 6, py - 5, PALETTE.BUBBLE);
+      if (up) {
+        drawRect(x - 5, py - 5, 4, 6, PALETTE.MALLARD_WING);
+        drawRect(x - 7, py - 7, 4, 3, PALETTE.MALLARD_WING);
+      } else {
+        drawRect(x - 5, py + 1, 5, 4, PALETTE.MALLARD_WING);
+        drawRect(x - 7, py + 4, 4, 3, PALETTE.MALLARD_WING);
+      }
+    }
+
+    function drawThought() {
+      const t = stateTimer;
+      if (currentState !== STATES.THINK || t < 8) return;
+      const ox = Math.round(dog.x) - 26;
+      const cx = ox + 64;
+      const cy = 28;
+
+      if (t < THINK_END - 4) {
+        drawEllipse(ox + 47, 51, 1, 1, PALETTE.BUBBLE_EDGE);
+        drawPixel(ox + 47, 51, PALETTE.BUBBLE);
+      }
+      if (t > 15) {
+        drawEllipse(ox + 51, 45, 2, 2, PALETTE.BUBBLE_EDGE);
+        drawEllipse(ox + 51, 45, 1, 1, PALETTE.BUBBLE);
+      }
+      if (t < THINK_CLOUD) return;
+
+      // Облачко раздувается, а в конце быстро сдувается
+      const grow = Math.min(clamp01((t - THINK_CLOUD + 1) / 7), clamp01((THINK_END - t + 1) / 6));
+      const parts = [[0, 0, 17, 11], [-12, 2, 8, 7], [12, 2, 8, 7]];
+      for (const edge of [1, 0]) {
+        for (const [dx, dy, rx, ry] of parts) {
+          drawEllipse(cx + Math.round(dx * grow), cy + Math.round(dy * grow),
+            Math.round(rx * grow) + edge, Math.round(ry * grow) + edge,
+            edge ? PALETTE.BUBBLE_EDGE : PALETTE.BUBBLE);
+        }
+      }
+      if (grow < 1) return;
+
+      const morph = t - THINK_REAL;
+      if (morph < 0) {
+        drawFarDuck(cx, cy + 4);
+      } else if (morph < 8) {
+        // Вспышка на месте превращения
+        const len = 3 + morph;
+        drawRect(cx - len, cy, len * 2 + 1, 1, PALETTE.GOLD);
+        drawRect(cx, cy - Math.min(8, len), 1, Math.min(8, len) * 2 + 1, PALETTE.GOLD);
+        drawRect(cx - 2, cy - 2, 5, 5, PALETTE.GOLD);
+      } else {
+        drawMallard(cx, cy + 2);
+      }
+    }
+
+    // --- СОБАКА ---
+    // Лапа толщиной 2 пикселя: от корпуса до стопы, стопа отсчитывается от опоры под ней
+    function drawLeg(hipX, hipY, footDX, lift, surface, color) {
+      const footY = surface(hipX + footDX) - lift;
+      const dy = footY - hipY;
+      const steps = Math.max(1, Math.abs(dy), Math.abs(footDX));
+      for (let i = 0; i <= steps; i++) {
+        drawRect(hipX + Math.round(footDX * i / steps), hipY + Math.round(dy * i / steps), 2, 1, color);
+      }
+    }
+
+    // Одна собака на все позы, поэтому пропорции не меняются.
+    // rear и front - высота крупа и плеч над опорой, legs - [сдвиг стопы, подъём]:
+    // задняя ближняя, передняя ближняя, задняя дальняя, передняя дальняя
+    function drawDog(pose) {
+      const px = Math.floor(dog.x) + (pose.shift || 0);
+      const surface = pose.surface;
+      const rearY = surface(px + 2) - pose.rear;
+      const frontRaw = surface(px + 8) - pose.front;
+      const frontY = Math.max(rearY - 4, Math.min(rearY + 4, frontRaw));
+      const legs = pose.legs;
+
+      drawLeg(px + 3, rearY + 4, legs[2][0], legs[2][1], surface, PALETTE.DOG_SHADOW);
+      drawLeg(px + 9, frontY + 4, legs[3][0], legs[3][1], surface, PALETTE.DOG_SHADOW);
+
+      const [tailX, tailY] = pose.tail;
+      drawRect(px - 1, rearY - 1, 2, 3, PALETTE.DOG_WHITE);
+      drawRect(px - 1 + tailX, rearY + tailY, 2, 2, PALETTE.DOG_WHITE);
+      drawPixel(px - 1 + tailX, rearY + tailY - 1, PALETTE.DOG_BROWN);
+
+      drawRect(px, rearY, 6, 5, PALETTE.DOG_WHITE);
+      drawRect(px + 4, Math.round((rearY + frontY) / 2), 4, 5, PALETTE.DOG_WHITE);
+      drawRect(px + 6, frontY, 5, 5, PALETTE.DOG_WHITE);
+      drawRect(px + 2, rearY, 4, 3, PALETTE.DOG_BROWN);
+
+      drawLeg(px + 1, rearY + 4, legs[0][0], legs[0][1], surface, PALETTE.DOG_WHITE);
+      drawLeg(px + 7, frontY + 4, legs[1][0], legs[1][1], surface, PALETTE.DOG_WHITE);
+
+      // Голова не отходит от плеч дальше 3 пикселей
+      const hx = px + 11;
+      const hy = frontY + Math.max(-3, Math.min(3, pose.head));
+      drawRect(px + 10, Math.min(frontY, hy + 1), 2, 5, PALETTE.DOG_WHITE);
+      drawRect(px + 10, Math.min(frontY, hy + 1), 1, 5, PALETTE.DOG_COLLAR);
+      drawRect(hx, hy, 5, 5, PALETTE.DOG_WHITE);
+      drawRect(hx + 1, hy, 4, 3, PALETTE.DOG_BROWN);
+      drawRect(hx + 4, hy + 2, 3, 3, PALETTE.DOG_WHITE);
+      drawPixel(hx + 6, hy + 2, PALETTE.DOG_NOSE);
+
+      if (pose.ear === 'up') drawRect(hx - 1, hy - 3, 2, 4, PALETTE.DOG_DARK_BROWN);
+      else if (pose.ear === 'back') drawRect(hx - 2, hy, 4, 2, PALETTE.DOG_DARK_BROWN);
+      else drawRect(hx, hy - 1, 2, 4, PALETTE.DOG_DARK_BROWN);
+
+      if (pose.scared) {
+        drawRect(hx + 2, hy - 1, 3, 3, PALETTE.DOG_WHITE);
+        drawPixel(hx + 3, hy + (pose.lookDown ? 1 : 0), PALETTE.DOG_NOSE);
+        drawRect(hx + 4, hy + 5, 2, 1, PALETTE.DOG_COLLAR);
+      } else {
+        drawPixel(hx + 3, hy + 1, PALETTE.DOG_NOSE);
+      }
+    }
+
+    // Крадущийся шаг. Фаза зависит от пути: пока лапа стоит, она уходит назад
+    // ровно на столько, на сколько корпус ушёл вперёд
+    const CREEP_STRIDE = 10;
+    const CREEP_STANCE = 0.6;
+    function creepLegs(x) {
+      return [0, 0.25, 0.5, 0.75].map(offset => {
+        const phase = (((x / CREEP_STRIDE + offset) % 1) + 1) % 1;
+        if (phase < CREEP_STANCE) return [Math.round(3 - phase * CREEP_STRIDE), 0];
+        const swing = (phase - CREEP_STANCE) / (1 - CREEP_STANCE);
+        return [Math.round(-3 + swing * 6), Math.round(Math.sin(swing * Math.PI) * 2)];
+      });
+    }
+
+    // Фазы галопа: толчок -> полёт -> приземление на передние -> лапы под корпусом
+    const RUN_STRIDE = 13;
+    const DASH_STRIDE = 22; // на разбеге скачки длиннее
+    const RUN_POSES = [
+      { rear: 0, front: 1, hind: [-1, 0], fore: [2, 2], ear: 'down' },
+      { rear: 1, front: 1, hind: [-2, 1], fore: [3, 2], ear: 'down' },
+      { rear: 1, front: 1, hind: [-3, 2], fore: [3, 1], ear: 'up' },
+      { rear: 1, front: 0, hind: [-1, 3], fore: [1, 0], ear: 'up' },
+      { rear: 1, front: 0, hind: [1, 2], fore: [-2, 0], ear: 'down' },
+      { rear: 1, front: 1, hind: [3, 1], fore: [-3, 1], ear: 'back' }
+    ];
+
+    function getRunPose(stride) {
+      const cycle = (((dog.x % stride) + stride) % stride) / stride;
+      const run = RUN_POSES[Math.floor(cycle * RUN_POSES.length)];
+      const far = ([dx, lift]) => [dx + 1, lift];
+      return {
+        surface: getGroundY, rear: 10 + run.rear, front: 9 + run.front, head: 0, ear: run.ear,
+        tail: [-3, -2 + (globalFrame % 6 < 3 ? 0 : 1)],
+        legs: [run.hind, run.fore, far(run.hind), far(run.fore)]
+      };
+    }
+
+    // Лежит на животе, лапы вытянуты вперёд и назад
+    const BELLY_LEGS = [[-4, 1], [5, 1], [-3, 1], [4, 1]];
+
+    function getDogPose() {
+      const t = stateTimer;
+      const fastWag = Math.floor(globalFrame / 4) % 2;
+
+      switch (currentState) {
+        case STATES.RUN:
+          return getRunPose(RUN_STRIDE);
+
+        case STATES.DASH: {
+          const pose = getRunPose(DASH_STRIDE);
+          pose.ear = 'back';
+          return pose;
+        }
+
+        case STATES.SKID:
+          // Зад приседает, передние лапы упираются, уши летят вперёд
+          return {
+            surface: getGroundY, rear: t < 30 ? 7 : 9, front: 10, head: 0, tail: [-3, -1],
+            ear: t < 22 ? 'up' : 'down',
+            legs: t < 30 ? [[2, 0], [3, 0], [3, 0], [4, 0]] : [[-1, 0], [1, 0], [0, 0], [2, 0]]
+          };
+
+        case STATES.SPOT:
+        case STATES.THINK: {
+          const excited = currentState === STATES.SPOT || t > THINK_REAL;
+          return {
+            surface: getGroundY, rear: 9, front: 10, head: -1, ear: excited ? 'up' : 'down',
+            tail: excited ? [fastWag * 2 - 2, -3] : [-2, -2],
+            legs: [[-1, 0], [1, 0], [0, 0], [2, 0]]
+          };
+        }
+
+        case STATES.BACKUP:
+          if (t <= BACKUP_WALK) {
+            return {
+              surface: getGroundY, rear: 9, front: 9, head: 0, tail: [-3, -1 - fastWag], ear: 'down',
+              legs: creepLegs(dog.x)
+            };
+          }
+          // Приседает перед стартом, круп покачивается
+          return {
+            surface: getGroundY, rear: 8, front: 6, head: 1, tail: [fastWag * 2 - 2, -3], ear: 'back',
+            shift: Math.floor(t / 5) % 2, legs: [[2, 0], [2, 0], [3, 0], [3, 0]]
+          };
+
+        case STATES.JUMP: {
+          const k = clamp01(t / JUMP_FLIGHT);
+          const from = getGroundY(dog.fromX + 4);
+          const feetY = Math.round(from + (BOARD_Y - from) * k - Math.sin(k * Math.PI) * 11);
+          const rising = k < 0.5;
+          return {
+            surface: () => feetY, rear: 7, front: rising ? 10 : 6, head: rising ? -2 : -1,
+            tail: [-3, rising ? 2 : -2], ear: rising ? 'back' : 'up',
+            legs: rising ? [[-4, 1], [4, 5], [-3, 0], [5, 4]] : [[-4, 3], [5, 2], [-3, 2], [4, 2]]
+          };
+        }
+
+        case STATES.SLIDE:
+          return {
+            surface: getBoardY, rear: 5, front: 5, head: t < 6 ? 0 : -2, ear: t < 46 ? 'back' : 'down',
+            tail: t < 46 ? [-3, 0] : [fastWag * 2 - 2, -3], legs: BELLY_LEGS
+          };
+
+        case STATES.HORROR:
+          return {
+            surface: getBoardY, rear: 5, front: 5, head: -2, scared: true, ear: 'up',
+            tail: [-1, -4], legs: BELLY_LEGS
+          };
+
+        case STATES.RETREAT: {
+          if (t <= RETREAT_STEP) {
+            return {
+              surface: getBoardY, rear: 8, front: t < 8 ? 6 : 7, head: -1, scared: true, ear: 'back',
+              tail: [-3, 1], legs: creepLegs(dog.x)
+            };
+          }
+          if (t <= RETREAT_SLIP) {
+            // Перебирает лапами назад изо всех сил, но съезжает к краю
+            return {
+              surface: getBoardY, rear: 7, front: 7, head: -1, scared: true, lookDown: true, ear: 'up',
+              tail: [-3, fastWag], legs: creepLegs(-t * 1.3)
+            };
+          }
+          // Балансирует на задних лапах, передними машет по кругу, хвост пропеллером
+          const a = t * 0.32;
+          const paw = shift => [
+            2 + Math.round(Math.cos(a + shift) * 3), 7 + Math.round(Math.sin(a + shift) * 4)
+          ];
+          const spin = [[-3, -2], [-1, -4], [2, -3], [-1, 0]][Math.floor(t / 3) % 4];
+          const tilt = Math.round(Math.sin(t * 0.27));
+          return {
+            surface: getBoardY, rear: 8, front: 12 + tilt, head: -1 - tilt, scared: true,
+            tail: spin, ear: tilt > 0 ? 'up' : 'back',
+            legs: [[-2 + tilt, 0], paw(0), [1 + tilt, 0], paw(Math.PI)]
+          };
+        }
+
+        case STATES.SINK: {
+          const low = t > 5;
+          return {
+            surface: getBoardY, rear: low ? 6 : 8, front: low ? 7 : 9, head: low ? 0 : -1,
+            scared: true, tail: [-3, 1], ear: low ? 'back' : 'up',
+            legs: [[-4, 0], [3, 0], [-2, 0], [4, 0]]
+          };
+        }
+      }
+      return null;
+    }
+
+    // Кувырок в полёте; чем дальше собака, тем меньше и проще рисунок
+    function drawFlyingDog() {
+      const t = stateTimer;
+      const pos = getFlightPos(t);
+      // Первые кадры летит вытянутой носом вверх, затем кувыркается
+      const quarter = t < 9 ? 3 : (3 - Math.floor((t - 9) / 6) % 4 + 4) % 4;
+      const r = rotatedRect(pos.x, pos.y, quarter);
+
+      if (t < 30) {
+        const kick = Math.floor(t / 4) % 2;
+        r(-8, 1, 2, 4, PALETTE.DOG_SHADOW);
+        r(3, 1, 2, 4, PALETTE.DOG_SHADOW);
+        r(-9, -5, 2, 4, PALETTE.DOG_WHITE);
+        r(-9, -6, 1, 1, PALETTE.DOG_BROWN);
+        r(-8, -3, 12, 5, PALETTE.DOG_WHITE);
+        r(-6, -3, 4, 3, PALETTE.DOG_BROWN);
+        r(-6 - kick, 2, 2, 3, PALETTE.DOG_WHITE);
+        r(-8 - kick, 4, 3, 2, PALETTE.DOG_WHITE);
+        r(1 + kick, 2, 2, 3, PALETTE.DOG_WHITE);
+        r(2 + kick, 4, 3, 2, PALETTE.DOG_WHITE);
+        r(4, -4, 1, 5, PALETTE.DOG_COLLAR);
+        r(5, -5, 5, 5, PALETTE.DOG_WHITE);
+        r(6, -5, 4, 3, PALETTE.DOG_BROWN);
+        r(3, -7, 3, 3, PALETTE.DOG_DARK_BROWN);
+        r(9, -3, 3, 3, PALETTE.DOG_WHITE);
+        r(11, -3, 1, 1, PALETTE.DOG_NOSE);
+        r(7, -6, 3, 3, PALETTE.DOG_WHITE);
+        r(8, -5, 1, 1, PALETTE.DOG_NOSE);
+        r(9, 0, 2, 1, PALETTE.DOG_COLLAR);
+      } else if (t < 44) {
+        r(-5, -3, 1, 2, PALETTE.DOG_WHITE);
+        r(-4, -2, 7, 3, PALETTE.DOG_WHITE);
+        r(-3, -2, 3, 2, PALETTE.DOG_BROWN);
+        r(-5, 1, 2, 2, PALETTE.DOG_WHITE);
+        r(2, 1, 2, 2, PALETTE.DOG_WHITE);
+        r(2, -2, 1, 3, PALETTE.DOG_COLLAR);
+        r(3, -3, 3, 3, PALETTE.DOG_WHITE);
+        r(3, -4, 2, 2, PALETTE.DOG_DARK_BROWN);
+        r(6, -1, 1, 1, PALETTE.DOG_NOSE);
+      } else if (t < 56) {
+        r(-2, -1, 4, 2, PALETTE.DOG_WHITE);
+        r(-1, -1, 1, 1, PALETTE.DOG_BROWN);
+        r(2, -2, 2, 2, PALETTE.DOG_DARK_BROWN);
+      } else {
+        drawRect(pos.x, pos.y, t < 62 ? 2 : 1, t < 62 ? 2 : 1, PALETTE.DOG_WHITE);
+      }
+    }
+
+    // Собака скрылась в небе: вспыхивает звёздочка
+    function drawTwinkle() {
+      if (currentState !== STATES.AFTERMATH || stateTimer > TWINKLE_END) return;
+      const pos = getFlightPos(FLIGHT_END);
+      const x = Math.floor(pos.x);
+      const y = Math.floor(pos.y);
+      const len = Math.round(Math.sin(stateTimer / TWINKLE_END * Math.PI) * 6);
+      drawRect(x - len, y, len * 2 + 1, 1, PALETTE.DUCK_SHINE);
+      drawRect(x, y - len, 1, len * 2 + 1, PALETTE.DUCK_SHINE);
+      if (len > 3) {
+        drawRect(x - 1, y - 1, 3, 3, PALETTE.GOLD);
+        drawPixel(x, y, PALETTE.DUCK_SHINE);
+      }
+    }
+
+    // --- СЛЕДЫ ДВИЖЕНИЯ ---
+    function drawMotionTrails() {
+      const t = stateTimer;
+      // Скольжение на животе: штрихи позади укорачиваются вместе со скоростью
+      if (currentState === STATES.SLIDE && t < 34) {
+        const len = Math.ceil((34 - t) / 4);
+        const y = getBoardY(dog.x) - 5;
+        drawRect(dog.x - 5 - len, y, len, 1, PALETTE.TRAIL);
+        drawRect(dog.x - 6 - len, y + 3, len, 1, PALETTE.TRAIL);
+      }
+      if (currentState === STATES.SKID && t < 20) {
+        const len = Math.ceil((20 - t) / 3);
+        const y = getGroundY(dog.x) - 8;
+        drawRect(dog.x - 5 - len, y, len, 1, PALETTE.TRAIL);
+        drawRect(dog.x - 6 - len, y + 4, len, 1, PALETTE.TRAIL);
+      }
+      // Выстрел: вертикальные штрихи между доской и собакой
+      if (currentState === STATES.FLIGHT && t > 3 && t < 22) {
+        const pos = getFlightPos(t);
+        const len = Math.min(22 - t, 12);
+        drawRect(pos.x - 5, pos.y + 13, 1, len, PALETTE.TRAIL);
+        drawRect(pos.x, pos.y + 14, 1, len + 2, PALETTE.TRAIL);
+        drawRect(pos.x + 5, pos.y + 13, 1, len, PALETTE.TRAIL);
+      }
+    }
+
+    function drawExclamation(x, y) {
+      drawRect(x - 1, y - 1, 4, 10, PALETTE.DOG_NOSE);
+      drawRect(x, y, 2, 5, PALETTE.GOLD);
+      drawRect(x, y + 6, 2, 2, PALETTE.GOLD);
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        if (!p.active) continue;
+        const size = p.type === 'bubble' ? 2 : 1;
+        drawRect(p.x, p.y, size, size, p.color);
+      }
+    }
+
+    // Мультяшный переход: чёрная рамка с круглым окном
+    function drawIris(cx, cy, radius) {
+      for (let y = 0; y < LOGICAL_H; y++) {
+        const d = radius * radius - (y - cy) * (y - cy);
+        const half = d > 0 ? Math.floor(Math.sqrt(d)) : 0;
+        if (half === 0) {
+          drawRect(0, y, LOGICAL_W, 1, PALETTE.DOG_NOSE);
+        } else {
+          drawRect(0, y, Math.max(0, cx - half), 1, PALETTE.DOG_NOSE);
+          drawRect(cx + half, y, Math.max(0, LOGICAL_W - cx - half), 1, PALETTE.DOG_NOSE);
         }
       }
     }
 
-    // --- MAIN RENDER LOOP ---
-    function render() {
+    function drawScene() {
+      drawBackdrop();
       ctx.save();
+      ctx.translate(-Math.round(camera), 0);
+      drawEnvironment();
+      drawPool();
+      drawDuck(ducks[1]);
+      drawDuck(ducks[0]);
+      drawDuck(ducks[2]);
+      drawBoard();
+      drawMotionTrails();
 
-      if (screenShake > 0) {
-        const sx = (Math.random() - 0.5) * screenShake;
-        const sy = (Math.random() - 0.5) * screenShake;
-        ctx.translate(Math.round(sx), Math.round(sy));
-      }
+      const pose = getDogPose();
+      if (pose) drawDog(pose);
+      if (currentState === STATES.FLIGHT) drawFlyingDog();
 
-      renderBackground();
-      renderPool();
-      renderDucks();
-      renderDog();
-      renderParticles();
-
-      if (state === STATES.RESET) {
-        ctx.fillStyle = `rgba(0, 0, 0, ${stateTimer / 25})`;
-        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-      }
-
+      drawThought();
+      if (currentState === STATES.HORROR && stateTimer > 8) drawExclamation(dog.x + 13, 43);
+      drawTwinkle();
+      drawParticles();
       ctx.restore();
 
-      displayCtx.clearRect(0, 0, display.width, display.height);
-      displayCtx.drawImage(
-        offscreen,
-        0, 0, LOGICAL_W, LOGICAL_H,
-        0, 0, display.width, display.height
-      );
+      if (currentState === STATES.IRIS_OUT) {
+        drawIris(110, 78, Math.max(0, 126 - stateTimer * 2));
+      } else if (currentState === STATES.RUN && stateTimer < 60) {
+        drawIris(50, 60, stateTimer * 2);
+      }
     }
 
-    function gameLoop() {
-      update();
+    function render() {
+      if (currentState === STATES.CLOSEUP) drawCloseup();
+      else drawScene();
+      displayCtx.drawImage(offscreen, 0, 0, display.width, display.height);
+    }
+
+    function resizeCanvas() {
+      const scale = Math.max(1, Math.floor(Math.min(
+        window.innerWidth / LOGICAL_W, window.innerHeight / LOGICAL_H
+      )));
+      display.width = LOGICAL_W * scale;
+      display.height = LOGICAL_H * scale;
+      displayCtx.imageSmoothingEnabled = false; // сбрасывается при смене размера
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Фиксированный шаг: 60 обновлений в секунду на экране с любой частотой
+    const STEP = 1000 / 60;
+    let lastTime = null;
+    let accumulator = 0;
+
+    function gameLoop(now) {
+      let elapsed = lastTime === null ? STEP : Math.max(0, now - lastTime);
+      lastTime = now;
+      if (Math.abs(elapsed - STEP) < 1) elapsed = STEP; // гасим дрожание таймера на 60 Гц
+      accumulator += Math.min(100, elapsed);            // после сворачивания вкладки не догоняем
+
+      while (accumulator >= STEP) {
+        updateLogic();
+        accumulator -= STEP;
+      }
       render();
       requestAnimationFrame(gameLoop);
     }
-
-    resetScene();
     requestAnimationFrame(gameLoop);
   </script>
 </body>
