@@ -28,11 +28,56 @@
       border-radius: 4px;
       box-shadow: 0 0 35px rgba(0, 0, 0, 0.9);
     }
+    .stage {
+      position: relative;
+    }
+    .sound {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 40px;
+      height: 40px;
+      padding: 8px;
+      border: 0;
+      border-radius: 4px;
+      background: rgba(18, 28, 34, 0.6);
+      color: #ffffff;
+      cursor: pointer;
+    }
+    .sound:hover {
+      background: rgba(18, 28, 34, 0.85);
+    }
+    .sound:focus-visible {
+      outline: 2px solid #ffffff;
+    }
+    .sound svg {
+      display: block;
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+      shape-rendering: crispEdges;
+    }
+    .sound .waves,
+    .sound[aria-pressed="true"] .cross {
+      display: none;
+    }
+    .sound[aria-pressed="true"] .waves {
+      display: inline;
+    }
   </style>
 </head>
 <body>
 
-  <canvas id="displayCanvas"></canvas>
+  <div class="stage">
+    <canvas id="displayCanvas"></canvas>
+    <button class="sound" id="soundButton" type="button" aria-label="Sound" aria-pressed="false" title="Sound on/off">
+      <svg viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M0 4h2v4h-2z M2 3h1v6h-1z M3 2h1v8h-1z M4 1h1v10h-1z"/>
+        <path class="waves" d="M7 4h1v4h-1z M9 3h1v6h-1z M8 1h1v1h-1z M9 2h1v1h-1z M8 10h1v1h-1z M9 9h1v1h-1z"/>
+        <path class="cross" d="M7 4h1v1h-1z M8 5h1v1h-1z M9 6h1v1h-1z M10 7h1v1h-1z M10 4h1v1h-1z M9 5h1v1h-1z M8 6h1v1h-1z M7 7h1v1h-1z"/>
+      </svg>
+    </button>
+  </div>
 
   <script>
     // История: собака издалека видит в бассейне уток и принимает их за живых. С разбега запрыгивает
@@ -381,6 +426,7 @@
       globalFrame++;
       stateTimer++;
       const t = stateTimer;
+      if (soundOn) playSounds(t);
 
       switch (currentState) {
         case STATES.RUN:
@@ -597,6 +643,229 @@
       const k = clamp01((t - FALL_WAIT) / (FALL_END - FALL_WAIT));
       const ground = getGroundY(DOG_LIE_X + 8) - 4;
       return { x: DOG_LIE_X + 9, y: -14 + (ground + 14) * k * k };
+    }
+
+    // --- ЗВУК ---
+    // Как в ранних мультфильмах Диснея: каждый звук привязан к движению, а шумы играют мелодию
+    // в одном ладу (до мажор). Всё синтезируется на лету. По умолчанию тихо: браузер разрешает звук только после клика
+    const VOLUME = 0.9;
+    const soundButton = document.getElementById('soundButton');
+    let soundOn = false;
+    let audio = null;
+    let master = null;
+    let noiseBuffer = null;
+
+    function connectAudio(context) {
+      audio = context;
+      master = audio.createGain();
+      master.gain.value = VOLUME;
+      const limiter = audio.createDynamicsCompressor(); // звуки накладываются без хрипа
+      master.connect(limiter);
+      limiter.connect(audio.destination);
+
+      noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+
+    soundButton.addEventListener('click', event => {
+      event.stopPropagation(); // клик по сцене пропускает раздумья собаки, по кнопке - нет
+      if (!audio) connectAudio(new AudioContext());
+      soundOn = !soundOn;
+      if (soundOn) audio.resume();
+      master.gain.setTargetAtTime(soundOn ? VOLUME : 0, audio.currentTime, 0.02);
+      soundButton.setAttribute('aria-pressed', String(soundOn));
+    });
+
+    // Огибающая: быстрая атака и плавное затухание, без щелчков
+    function envelope(start, time, volume) {
+      const gain = audio.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.015, time / 3));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + time);
+      gain.connect(master);
+      return gain;
+    }
+
+    // Нота, скользящая от одной частоты к другой. wobble - дрожание высоты в герцах
+    function tone(type, from, to, time, volume, delay = 0, wobble = 0, wobbleRate = 18) {
+      const start = audio.currentTime + delay;
+      const osc = audio.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, start);
+      osc.frequency.exponentialRampToValueAtTime(to, start + time);
+      if (wobble) {
+        const lfo = audio.createOscillator();
+        const depth = audio.createGain();
+        lfo.frequency.value = wobbleRate;
+        depth.gain.value = wobble;
+        lfo.connect(depth);
+        depth.connect(osc.frequency);
+        lfo.start(start);
+        lfo.stop(start + time);
+      }
+      osc.connect(envelope(start, time, volume));
+      osc.start(start);
+      osc.stop(start + time);
+    }
+
+    // Шум через фильтр: шаги, плеск, сопение
+    function noise(from, to, time, volume, delay = 0) {
+      const start = audio.currentTime + delay;
+      const source = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      source.buffer = noiseBuffer;
+      source.loop = true;
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(from, start);
+      filter.frequency.exponentialRampToValueAtTime(to, start + time);
+      source.connect(filter);
+      filter.connect(envelope(start, time, volume));
+      source.start(start);
+      source.stop(start + time);
+    }
+
+    const NOTE = { C4: 262, D4: 294, E4: 330, F4: 349, G4: 392, A4: 440, B4: 494, C5: 523, E5: 659, G5: 784, C6: 1047 };
+    const SCALE = [NOTE.C4, NOTE.D4, NOTE.E4, NOTE.F4, NOTE.G4, NOTE.A4, NOTE.B4];
+    const RUN_TUNE = [NOTE.C4, NOTE.G4, NOTE.E4, NOTE.G4];
+    const LULLABY = [NOTE.E5, NOTE.C5, NOTE.G4, NOTE.C5, NOTE.E4, NOTE.G4, NOTE.C4];
+
+    const pluck = (pitch, volume, delay = 0, time = 0.14) => tone('triangle', pitch, pitch, time, volume, delay);
+    const arpeggio = (notes, step, volume, time) => notes.forEach((n, i) => pluck(n, volume, i * step, time));
+
+    // Шаг - глухой топот и нота, как щипок струны
+    function soundStep(pitch, volume = 0.12) {
+      noise(500, 250, 0.06, 0.25);
+      pluck(pitch, volume);
+    }
+    const soundPop = () => tone('sine', 300, 900, 0.09, 0.25);
+    const soundSplash = volume => noise(2400, 500, 0.45, volume);
+    const soundBoing = (pitch, volume) => tone('triangle', pitch, pitch * 2.2, 0.32, volume, 0, pitch * 0.25);
+
+    // Живая утка крякает хрипло, резиновая пищит
+    function soundQuack(volume) {
+      tone('sawtooth', 520, 330, 0.13, volume, 0, 60, 45);
+      tone('sawtooth', 480, 290, 0.17, volume, 0.18, 60, 45);
+    }
+    function soundSqueak(pitch, volume) {
+      tone('triangle', pitch, pitch * 1.6, 0.09, volume);
+      tone('triangle', pitch * 1.5, pitch * 0.8, 0.12, volume, 0.1);
+    }
+
+    // Все звуки привязаны к тем же кадрам, что и движение
+    function playSounds(t) {
+      switch (currentState) {
+        case STATES.RUN:
+          if (t % 9 === 0) soundStep(RUN_TUNE[t / 9 % 4]);
+          break;
+        case STATES.SKID:
+          if (t === 1) noise(1400, 400, 0.4, 0.3);
+          break;
+        case STATES.SPOT:
+          if (t === SPOT_WAIT + SPOT_PAN + 8) soundQuack(0.05); // издалека
+          break;
+        case STATES.THINK:
+          if (t === THINK_CLOUD) soundPop();
+          if (t === THINK_REAL) arpeggio([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6], 0.06, 0.18);
+          if (t === THINK_REAL + 20) soundQuack(0.1);
+          break;
+        case STATES.BACKUP:
+          // Пятится на цыпочках - мелодия спускается
+          if (t < BACKUP_WALK && t % 12 === 0) soundStep(SCALE[4 - t / 12], 0.16);
+          break;
+        case STATES.DASH:
+          if (t % 6 === 0) soundStep(RUN_TUNE[t / 6 % 4] * 1.5, 0.15); // тот же бег, но выше и быстрее
+          break;
+        case STATES.JUMP:
+          if (t === 1) tone('triangle', 260, 720, 0.28, 0.25);
+          break;
+        case STATES.SLIDE:
+          if (t === 1) {
+            soundBoing(130, 0.3);
+            noise(1800, 600, 0.7, 0.2, 0.05);
+          }
+          if (t === JAW_DROP) tone('triangle', 620, 240, 0.4, 0.25, 0, 20, 9);
+          break;
+        case STATES.CLOSEUP: {
+          // Каждая утка пищит, когда на ней остановился взгляд
+          const look = LOOK_HOLD + LOOK_MOVE;
+          const i = Math.floor(t / look);
+          if (t % look === 10 && i < 3) soundSqueak([700, 560, 900][i], 0.22);
+          break;
+        }
+        case STATES.HORROR:
+          if (t === HORROR_MARK + 1) {
+            tone('square', NOTE.G5, NOTE.G5, 0.09, 0.12);
+            tone('square', NOTE.C6, NOTE.C6, 0.22, 0.12, 0.1);
+          }
+          break;
+        case STATES.RETREAT:
+          // Семь толчков доски - семь ступеней гаммы. Восьмая, верхнее до, прозвучит при взлёте
+          if (Math.sin(t * SWING) < 0 && Math.sin((t - 1) * SWING) >= 0) {
+            const k = t / RETREAT_END;
+            const pitch = SCALE[Math.round((t * SWING / Math.PI - 1) / 2)];
+            soundBoing(pitch / 2, 0.1 + 0.12 * k);
+            pluck(pitch, 0.2 + 0.15 * k, 0, 0.25);
+          }
+          break;
+        case STATES.SINK:
+          if (t === 1) tone('triangle', 260, 90, 0.35, 0.3, 0, 12, 30);
+          if (t === SINK_DOWN) soundSplash(0.4);
+          break;
+        case STATES.FLIGHT:
+          if (t === 1) {
+            soundBoing(NOTE.C4 / 2, 0.4);
+            pluck(NOTE.C5, 0.35, 0, 0.4);
+            tone('sine', 420, 1700, 0.75, 0.18, 0.08);
+          }
+          ducks.forEach((d, i) => {
+            if (t === 4 + i * 4) soundSqueak(640 + i * 130, 0.14);
+            if (t === 3 + i * 4 + HOP_TIME) soundSplash(0.18);
+          });
+          break;
+        case STATES.FALL:
+          if (t === 4) tone('sine', 1700, 260, (FALL_END - 4) / 60, 0.2);
+          break;
+        case STATES.SPLAT:
+          if (t === 1) {
+            tone('sine', 170, 45, 0.3, 0.7);
+            noise(700, 200, 0.18, 0.5);
+          }
+          if (t === 42) { // жалобно скулит
+            tone('triangle', 620, 820, 0.16, 0.14);
+            tone('triangle', 800, 430, 0.38, 0.14, 0.17);
+          }
+          break;
+        case STATES.CAT_COME:
+          // Кошка ступает мягко и выше собаки
+          if (t % 11 === 0) pluck(t % 22 ? NOTE.G5 : NOTE.E5, 0.08, 0, 0.1);
+          if (t === 24) { // «мяу»
+            tone('triangle', 520, 860, 0.16, 0.2);
+            tone('triangle', 860, 480, 0.34, 0.2, 0.15, 14, 8);
+          }
+          break;
+        case STATES.CAT_LIE:
+          // Мурлычет, пока не уснёт
+          if (t % 44 === 20 && t < CAT_SLEEP) {
+            for (let i = 0; i < 12; i++) noise(340, 240, 0.04, 0.8, i * 0.045);
+          }
+          break;
+        case STATES.DREAM:
+          // Колыбельная в темпе дыхания
+          if (t % 45 === 1) tone('sine', LULLABY[(t - 1) / 45], LULLABY[(t - 1) / 45], 0.9, 0.16);
+          // Сопят вместе с буквами Z: собака ниже, кошка выше
+          if (t % 32 === 6 && t < DOG_DREAM) noise(300, 650, 0.4, 0.16);
+          if (t % 32 === 22 && t < CAT_DREAM) noise(700, 1200, 0.35, 0.09);
+          if (t === DOG_DREAM + THINK_CLOUD || t === CAT_DREAM + THINK_CLOUD) soundPop();
+          if (t === DOG_DREAM + THINK_CLOUD + 18) soundQuack(0.07);
+          if (t === CAT_DREAM + THINK_CLOUD + 18) {
+            for (let i = 0; i < 3; i++) tone('sine', 1900, 2500, 0.06, 0.1, i * 0.11);
+          }
+          break;
+        case STATES.IRIS_OUT:
+          if (t === 1) arpeggio([NOTE.G4, NOTE.E4, NOTE.D4, NOTE.C4], 0.2, 0.15, 0.32);
+          break;
+      }
     }
 
     // --- БАЗОВОЕ РИСОВАНИЕ ---
