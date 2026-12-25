@@ -144,6 +144,8 @@
       DOG_DARK_BROWN: '#bf360c',
       DOG_NOSE: '#1a161a',
       DOG_COLLAR: '#d50000',
+      MOUTH: '#7f0000',
+      TONGUE: '#ff6f91',
 
       BUBBLE: '#ffffff',
       BUBBLE_EDGE: '#546e7a',
@@ -186,13 +188,12 @@
     const BACKUP_END = 66;
     const JUMP_FLIGHT = 20;
     const SLIDE_END = 100;
-    const EYES_GROW = 58;    // доехала, увидела уток вблизи: глаза растут
-    const EYES_TIME = 14;
+    const JAW_DROP = 58;     // доехала, увидела уток вблизи: челюсть отвисла
     const LOOK_HOLD = 48;    // сколько взгляд задерживается на каждой утке
     const LOOK_MOVE = 14;    // и за сколько переходит на следующую
     const CLOSEUP_END = LOOK_HOLD * 3 + LOOK_MOVE * 2 + 14;
     const HORROR_END = 56;
-    const HORROR_MARK = 8;   // когда над собакой появляется «!»
+    const HORROR_MARK = 14;  // когда над собакой появляется «!» и закрывается рот
     const SWING = 0.27;      // скорость качания доски
     const RETREAT_END = 163; // ровно семь качаний: собака внизу, на доске
     const SINK_DOWN = 9;
@@ -202,9 +203,9 @@
     const FALL_END = 46;
     const SPLAT_END = 84;
     const CAT_CROUCH = 12;   // приседает, прежде чем лечь
-    const DOG_SLEEP = 38;    // закрывает глаза собака, чуть позже кошка
-    const CAT_SLEEP = 58;
-    const CAT_LIE_END = 72;
+    const DOG_SLEEP = 158;   // пара секунд лежат рядом, потом закрывает глаза собака, чуть позже кошка
+    const CAT_SLEEP = 178;
+    const CAT_LIE_END = 192;
     const DOG_DREAM = 56;    // сначала сон видит собака, потом кошка
     const CAT_DREAM = 116;
     const DREAM_END = 310;
@@ -514,12 +515,10 @@
 
         case STATES.SPLAT:
           updateBoardSpring(0, 0.18, 0.05);
-          dropTear(t);
           if (t > SPLAT_END) goTo(STATES.CAT_COME);
           break;
 
         case STATES.CAT_COME:
-          dropTear(t);
           cat.x = Math.min(CAT_LIE_X, cat.x + 0.35);
           if (cat.x === CAT_LIE_X) goTo(STATES.CAT_LIE);
           break;
@@ -552,12 +551,6 @@
       updateParticles();
       for (const r of rings) r.age++;
       while (rings.length && rings[0].age > 40) rings.shift();
-    }
-
-    // Слеза катится из глаза лежащей собаки
-    function dropTear(t) {
-      if (t % 36 !== 30) return;
-      spawnParticle(dog.x + 15, getGroundY(dog.x + 8) - 2, 0.05, 0.02, 26, PALETTE.WATER, 'drop');
     }
 
     function startBackup() {
@@ -1336,6 +1329,12 @@
       drawLeg(px + 1, rearY + 4, legs[0][0], legs[0][1], surface, PALETTE.DOG_WHITE);
       drawLeg(px + 7, frontY + 4, legs[1][0], legs[1][1], surface, PALETTE.DOG_WHITE);
 
+      if (pose.tucked) {
+        // Подогнутая лапа: тень предплечья и носок у груди
+        drawRect(px + 6 + pose.twitch, frontY + 2, 1, 2, PALETTE.DOG_SHADOW);
+        drawRect(px + 7 + pose.twitch, frontY + 3, 3, 1, PALETTE.DOG_SHADOW);
+      }
+
       // Голова не отходит от плеч дальше 3 пикселей
       const hx = px + 11;
       const hy = frontY + Math.max(-3, Math.min(3, pose.head));
@@ -1351,20 +1350,23 @@
       else drawRect(hx, hy - 1, 2, 4, PALETTE.DOG_DARK_BROWN);
 
       drawDogEye(hx, hy, pose);
-      if (pose.scared) drawRect(hx + 4, hy + 5, 2, 1, PALETTE.DOG_COLLAR);
+      if (pose.jawDrop) {
+        // Челюсть отвисла: тёмная пасть, язык и нижняя челюсть
+        drawRect(hx + 4, hy + 4, 3, 2, PALETTE.MOUTH);
+        drawRect(hx + 4, hy + 5, 2, 1, PALETTE.TONGUE);
+        drawRect(hx + 3, hy + 5, 1, 2, PALETTE.DOG_WHITE);
+        drawRect(hx + 3, hy + 6, 3, 1, PALETTE.DOG_WHITE);
+      }
     }
 
-    // Глаз - чёрная точка. eye - её размер: от удивления она вырастает вдвое
+    // Глаз - чёрная точка, во сне - чёрточка
     function drawDogEye(hx, hy, pose) {
       if (pose.asleep) {
         ctx.fillStyle = PALETTE.DOG_NOSE;
         ctx.fillRect(hx + 2.5, hy + 1.5, 2, 0.5);
         return;
       }
-      const size = pose.eye || 1;
-      const snap = v => Math.round(v * DETAIL) / DETAIL;
-      ctx.fillStyle = PALETTE.DOG_NOSE;
-      ctx.fillRect(snap(hx + 3.5 - size / 2), snap(hy + 1.5 - size / 2), size, size);
+      drawPixel(hx + 3, hy + 1, PALETTE.DOG_NOSE);
       if (pose.sad) {
         // Бровь домиком и опущенный уголок рта
         ctx.fillStyle = PALETTE.DOG_WHITE;
@@ -1475,14 +1477,15 @@
         case STATES.SLIDE:
           return {
             surface: getBoardY, rear: 5, front: 5, head: t < 6 ? 0 : -2,
-            ear: t < 46 ? 'back' : t < EYES_GROW ? 'down' : 'up',
-            tail: t < 46 ? [-3, 0] : t < EYES_GROW ? [fastWag * 2 - 2, -3] : [-1, -4], legs: BELLY_LEGS,
-            eye: 1 + Math.round(2 * smooth((t - EYES_GROW) / EYES_TIME)) / 2
+            ear: t < 46 ? 'back' : t < JAW_DROP ? 'down' : 'up',
+            tail: t < 46 ? [-3, 0] : t < JAW_DROP ? [fastWag * 2 - 2, -3] : [-1, -4], legs: BELLY_LEGS,
+            jawDrop: t >= JAW_DROP
           };
 
         case STATES.HORROR:
           return {
-            surface: getBoardY, rear: 5, front: 5, head: -2, scared: true, eye: 2, ear: 'up',
+            surface: getBoardY, rear: 5, front: 5, head: -2, ear: 'up',
+            jawDrop: t <= HORROR_MARK, // с появлением «!» рот захлопывается
             tail: [-1, -4], legs: BELLY_LEGS
           };
 
@@ -1492,13 +1495,13 @@
             // Подбросило: лапы болтаются, уши и хвост вверх
             const paddle = Math.floor(t / 4) % 2;
             return {
-              surface: surface, rear: 8, front: 9, head: -1, scared: true, eye: 2, ear: 'up', tail: [-1, -4],
+              surface: surface, rear: 8, front: 9, head: -1, ear: 'up', tail: [-1, -4],
               legs: [[-3 + paddle, paddle], [3 + paddle, 1], [-1 - paddle, 1], [5 - paddle, 2]]
             };
           }
           // Коснулась доски: торопливо пятится
           return {
-            surface: surface, rear: 7, front: t < 8 ? 6 : 7, head: -1, scared: true, eye: 2, ear: 'back',
+            surface: surface, rear: 7, front: t < 8 ? 6 : 7, head: -1, ear: 'back',
             tail: [-3, 1], legs: creepLegs(dog.x - t * 0.3)
           };
         }
@@ -1507,7 +1510,7 @@
           const low = t > 5;
           return {
             surface: getBoardY, rear: low ? 6 : 8, front: low ? 7 : 9, head: low ? 0 : -1,
-            scared: true, eye: 2, tail: [-3, 1], ear: low ? 'back' : 'up',
+            tail: [-3, 1], ear: low ? 'back' : 'up',
             legs: [[-4, 0], [3, 0], [-2, 0], [4, 0]]
           };
         }
@@ -1519,6 +1522,7 @@
         case STATES.IRIS_OUT: {
           // Лежит пластом. В первые кадры сплющена, потом засыпает
           const flat = currentState === STATES.SPLAT && t < 8;
+          const spread = currentState === STATES.SPLAT && t < 22;
           const asleep = currentState > STATES.CAT_LIE
             || (currentState === STATES.CAT_LIE && t > DOG_SLEEP);
           const dreaming = currentState === STATES.IRIS_OUT
@@ -1528,9 +1532,14 @@
           const twitch = dreaming && globalFrame % 80 < 32 ? Math.floor(globalFrame / 4) % 2 : 0;
           return {
             surface: getGroundY, rear: (flat ? 3 : 4) + breath, front: flat ? 3 : 4, head: 0,
-            sad: !asleep, asleep: asleep, ear: 'down',
+            sad: !asleep, asleep: asleep || globalFrame % 130 < 6, // пока не спит - моргает
+            ear: 'down',
             tail: dreaming ? [-2, Math.floor(globalFrame / 12) % 2 - 2] : [-3, 2],
-            legs: [[-6 + twitch, 1], [12 - twitch, 1], [-4 - twitch, 1], [10 + twitch, 1]]
+            // После удара лапы раскинуты, затем передние подгибаются под тело
+            tucked: !spread, twitch: twitch,
+            legs: spread
+              ? [[-6, 1], [12, 1], [-4, 1], [10, 1]]
+              : [[-6 + twitch, 1], [3, 1], [-4 - twitch, 1], [2, 1]]
           };
         }
       }
@@ -1563,8 +1572,7 @@
       r(3, -7, 3, 3, PALETTE.DOG_DARK_BROWN);
       r(9, -3, 3, 3, PALETTE.DOG_WHITE);
       r(11, -3, 1, 1, PALETTE.DOG_NOSE);
-      r(7, -5, 2, 2, PALETTE.DOG_NOSE);
-      r(9, 0, 2, 1, PALETTE.DOG_COLLAR);
+      r(8, -4, 1, 1, PALETTE.DOG_NOSE);
     }
 
     // Тень на газоне предупреждает о падении
