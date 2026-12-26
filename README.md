@@ -45,7 +45,7 @@ My portfolio at the intersection of project management, data and AI: hackathon p
 * 🤖 **[ISHE TPU Admissions Bot](automations/tpu-admissions-bot)** (Pilot project, test version)
   * **What it is:** A Telegram bot that answers applicants' questions from one approved knowledge base. UI in Russian.
   * **Tech Stack:** Python, aiogram, DeepSeek API, Docker, Northflank, Claude Code.
-  * **My Role:** Product and project owner: defined the scope, requirements and limits of the first version.
+  * **My Role:** Product and project manager: defined the scope, requirements and limits of the first version.
 
 ### 📱 Landing Page
 
