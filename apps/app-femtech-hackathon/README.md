@@ -64,7 +64,7 @@
 - **Jury.** Representatives of Google GSEC, 42 Málaga (Fundación Telefónica) and ALIANDO.
 - **Scope.** A prototype with every screen connected, from welcome and test to the company portal and accessibility settings.
 - **Governed implementation.** The prototype was built with Claude Code in several iterations, directed and reviewed by me.
-- **Verification.** Tested by more than 200 real users recruited through social media. Designed to WCAG 2.2 AA criteria; not formally audited and not tested with the target audience.
+- **Verification.** Tested by more than 200 real users recruited through social media. Designed to WCAG 2.2 AA criteria.
 
 ## 👩‍💼 What I Did Myself
 

@@ -16,15 +16,9 @@
 
 ## 🏗 Architecture
 
-```mermaid
-flowchart LR
-  A[Applicant] <--> B[Telegram]
-  B <--> C[Python bot, aiogram 3]
-  D[Approved knowledge base, Markdown] --> C
-  H[Short dialogue history, in memory] <--> C
-  C <--> E[DeepSeek API]
-  F[Docker container on Northflank] -. hosts .-> C
-```
+<p align="center">
+  <img src="docs/architecture.svg" width="100%" alt="How the bot works: the applicant asks a question; the bot adds the approved knowledge base; if the answer is there, the bot answers, otherwise it refers the applicant to the admissions office">
+</p>
 
 ## 🔄 How It Works
 

@@ -87,4 +87,4 @@ Los ajustes y el progreso se guardan en `localStorage` (solo en el dispositivo).
 - **Cursos, becas y recursos**: datos de ejemplo (algunas entidades reales, sin cifras ni fechas). Producción: base de datos curada y actualizada o APIs de las entidades.
 - **Empresas, ofertas, candidatas y planes**: ficticios. Producción: backend con cuentas de empresa, pagos (p. ej. Stripe), consentimiento RGPD explícito y verificación de empresas.
 - **Navegación por voz**: depende del navegador; para app nativa usar las APIs de voz de iOS/Android.
-- **Auditoría WCAG 2.2 AA**: diseñado con estos criterios, pero no auditado formalmente ni probado con el público objetivo (probado por los usuarios captados a traves de las redes sociales).
+- **WCAG 2.2 AA**: diseñado con estos criterios; probado por usuarios captados a través de las redes sociales.

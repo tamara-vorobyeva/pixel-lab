@@ -17,7 +17,7 @@ My portfolio at the intersection of project management, data and AI: hackathon p
   * **My Role & Implementation:** Analyst and UX designer in the six-member team InGENiosas.
     * **Research & UX:** Researched the target group, designed the user flows and the accessibility features.
     * **Agentic Workflow Management:** Directed Claude Code, which wrote the code, and reviewed the results over several iterations.
-  * **Highlights:** First prize (team result); tested by more than 200 real users; designed to WCAG 2.2 AA criteria, not formally audited.
+  * **Highlights:** First prize (team result); tested by more than 200 real users; designed to WCAG 2.2 AA criteria.
 
 * ✨ **[Sozvezdie](apps/app-travel-hackathon)** (Case study)
   * **What it is:** A solo hackathon prototype of explainable hotel search in Berlin, built for Ostrovok Hackathon 2026; Claude Code helped design the architecture and wrote the code under my supervision.
@@ -42,7 +42,7 @@ My portfolio at the intersection of project management, data and AI: hackathon p
 
 ### 🤖 Chatbot
 
-* 🤖 **[ISHE TPU Admissions Bot](automations/tpu-admissions-bot)** (Pilot)
+* 🤖 **[ISHE TPU Admissions Bot](automations/tpu-admissions-bot)** (Pilot project, test version)
   * **What it is:** A Telegram bot that answers applicants' questions from one approved knowledge base. UI in Russian.
   * **Tech Stack:** Python, aiogram, DeepSeek API, Docker, Northflank, Claude Code.
   * **My Role:** Product and project owner: defined the scope, requirements and limits of the first version.
